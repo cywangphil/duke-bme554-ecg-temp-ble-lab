@@ -62,6 +62,21 @@ struct led heartbeat_led_status = {
     .illuminated = false
 };
 
+// struct led heartbeat_led_status = {
+//     .toggle_time = 0,
+//     .illuminated = false
+// };
+
+// struct led heartbeat_led_status = {
+//     .toggle_time = 0,
+//     .illuminated = false
+// };
+
+// struct led heartbeat_led_status = {
+//     .toggle_time = 0,
+//     .illuminated = false
+// };
+
 // placeholder variables
 int condition_to_leave_awake_state = 0;
 int next_state = SLEEP;
@@ -82,7 +97,7 @@ int main(void)
 
         switch (state) {
             case INIT:
-                // check if interface is ready
+                // check if interface is ready, checking one GPIO might be sufficient
                 if (!device_is_ready(sleep_button.port)) {
                     LOG_ERR("gpio0 interface not ready.");  // logging module output
                     return -1;  // exit code that will exit main()
@@ -91,12 +106,22 @@ int main(void)
                 // configure GPIO pin
                 int err = gpio_pin_configure_dt(&sleep_button, GPIO_INPUT);
                 if (err < 0) {
-                    LOG_ERR("Cannot configure sw0 pin.");
+                    LOG_ERR("Cannot configure sleep button.");
                     return err;
                 }
                 err = gpio_pin_configure_dt(&reset_button, GPIO_INPUT);
                 if (err < 0) {
                     LOG_ERR("Cannot configure reset button.");
+                    return err;
+                }
+                int err = gpio_pin_configure_dt(&freq_up_button, GPIO_INPUT);
+                if (err < 0) {
+                    LOG_ERR("Cannot configure freq up button.");
+                    return err;
+                }
+                int err = gpio_pin_configure_dt(&freq_down_button, GPIO_INPUT);
+                if (err < 0) {
+                    LOG_ERR("Cannot configure freq down button.");
                     return err;
                 }
 
@@ -105,18 +130,42 @@ int main(void)
                     LOG_ERR("Cannot configure heartbeat LED.");
                     return err;
                 }
+                err = gpio_pin_configure_dt(&ivpump_led, GPIO_OUTPUT_ACTIVE);
+                if (err < 0) {
+                    LOG_ERR("Cannot configure ivpump LED.");
+                    return err;
+                }
+                err = gpio_pin_configure_dt(&buzzer_led, GPIO_OUTPUT_ACTIVE);
+                if (err < 0) {
+                    LOG_ERR("Cannot configure buzzer LED.");
+                    return err;
+                }
+                err = gpio_pin_configure_dt(&error_led, GPIO_OUTPUT_ACTIVE);
+                if (err < 0) {
+                    LOG_ERR("Cannot configure error LED.");
+                    return err;
+                }
 
                 // associate callback with GPIO pin
                 // trigger on transition from INACTIVE -> ACTIVE; ACTIVE could be HIGH or LOW
                 err = gpio_pin_interrupt_configure_dt(&sleep_button, GPIO_INT_EDGE_TO_ACTIVE); 
                 if (err < 0) {
-                    LOG_ERR("Cannot attach callback to sw0.");
+                    LOG_ERR("Cannot attach callback to sw0/sleep button.");
                 }
                 err = gpio_pin_interrupt_configure_dt(&reset_button, GPIO_INT_EDGE_TO_ACTIVE); 
                 if (err < 0) {
-                    LOG_ERR("Cannot attach callback to sw3.");
+                    LOG_ERR("Cannot attach callback to sw3/reset button.");
+                }
+                err = gpio_pin_interrupt_configure_dt(&freq_up_button, GPIO_INT_EDGE_TO_ACTIVE); 
+                if (err < 0) {
+                    LOG_ERR("Cannot attach callback to freq up button.");
+                }
+                err = gpio_pin_interrupt_configure_dt(&freq_down_button, GPIO_INT_EDGE_TO_ACTIVE); 
+                if (err < 0) {
+                    LOG_ERR("Cannot attach callback to freq down button.");
                 }
                 // populate CB struct with information about the CB function and pin
+                // Reset button could bw in init
                 gpio_init_callback(&sleep_button_cb, sleep_button_callback, BIT(sleep_button.pin)); // associate callback with GPIO pin
                 gpio_add_callback_dt(&sleep_button, &sleep_button_cb);
 
