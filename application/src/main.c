@@ -11,6 +11,11 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_DBG);
 
 // define macros 
 #define HEARTBEAT_TOGGLE_INTERVAL_MS 500
+#define FREQ_UPPER_LIMIT_HZ 5
+#define FREQ_LOWER_LIMIT_HZ 1
+#define DEFAULT_FREQ_HZ 2
+#define FREQ_UP_STEP_HZ 1
+#define FREQ_DOWN_STEP_HZ 1
 
 // declare function prototypes
 
@@ -28,17 +33,23 @@ const struct gpio_dt_spec error_led = GPIO_DT_SPEC_GET(DT_ALIAS(error), gpios);
 
 bool sleep_button_event = 0;  // flag to indicate that the sleep button has been pressed
 bool reset_button_event = 0;  // flag to indicate that the reset button has been pressed
+bool freq_up_button_event = 0;  // flag to indicate that the freq up button has been pressed
+bool freq_down_button_event = 0;  // flag to indicate that the freq down button has been pressed
 
 // define callback functions
 void sleep_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
 void reset_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
+void freq_up_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
+void freq_down_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
 
 // initialize GPIO Callback Structs
 static struct gpio_callback sleep_button_cb;  // example; need one per callback (button)  
-static struct gpio_callback reset_button_cb;  // example; need one per callback (button)  
+static struct gpio_callback reset_button_cb;  // example; need one per callback (button)
+static struct gpio_callback freq_up_button_cb;  // example; need one per callback (button)  
+static struct gpio_callback freq_down_button_cb;  // example; need one per callback (button)
 
 // define states for state machine (THESE ARE ONLY PLACEHOLDERS)
-enum states { INIT, AWAKE_ENTRY, AWAKE_RUN, AWAKE_EXIT, SLEEP };
+enum states { INIT, AWAKE_ENTRY, AWAKE_RUN, AWAKE_EXIT, SLEEP, ERROR };
 int state = INIT; // initial state
 
 struct led {
