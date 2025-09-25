@@ -114,12 +114,12 @@ int main(void)
                     LOG_ERR("Cannot configure reset button.");
                     return err;
                 }
-                int err = gpio_pin_configure_dt(&freq_up_button, GPIO_INPUT);
+                err = gpio_pin_configure_dt(&freq_up_button, GPIO_INPUT);
                 if (err < 0) {
                     LOG_ERR("Cannot configure freq up button.");
                     return err;
                 }
-                int err = gpio_pin_configure_dt(&freq_down_button, GPIO_INPUT);
+                err = gpio_pin_configure_dt(&freq_down_button, GPIO_INPUT);
                 if (err < 0) {
                     LOG_ERR("Cannot configure freq down button.");
                     return err;
