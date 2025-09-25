@@ -186,19 +186,22 @@ int main(void)
 
                 if (current_time - heartbeat_led_status.toggle_time > HEARTBEAT_TOGGLE_INTERVAL_MS) {
                     gpio_pin_toggle_dt(&heartbeat_led);
+                    LOG_INF("Heartbeat LED toggled.");  // logging module output
+                    heartbeat_led_status.illuminated = !heartbeat_led_status.illuminated;
                     // gpio_pin_set_dt() - explicitly set the state of a pin (e.g. gpio_pin_set_dt(&led0, 1))
                     heartbeat_led_status.toggle_time = current_time;
                 }
-                break;  // break out of the switch statement without evaluating other cases
+                // break;  // break out of the switch statement without evaluating other cases
             
-                if (condition_to_leave_blink_state) {
-                    // state = AWAKE_EXIT;  // transition to the next state
-                }
-                break;
+                // if (condition_to_leave_blink_state) {
+                //     // state = AWAKE_EXIT;  // transition to the next state
+                // }
+                // break;
 
                 if (reset_button_event) {
                     // do something based on the event
                     // state = SLEEP_ENTRY;
+                    LOG_INF("Reset button pressed, toggling error LED.");  // logging module output
                     gpio_pin_toggle_dt(&error_led);
                     reset_button_event = 0;  // clear the event after taking action
                 } 
@@ -215,6 +218,7 @@ int main(void)
             
                 // OR, want to disable the button entirely?
                 // gpio_pin_interrupt_configure_dt(&sw0, GPIO_INT_DISABLE);
+
             case SLEEP_RUN:
                 // do something
                 break;
