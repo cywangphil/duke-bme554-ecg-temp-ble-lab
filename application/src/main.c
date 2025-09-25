@@ -78,7 +78,7 @@ struct led heartbeat_led_status = {
 // };
 
 // placeholder variables
-int condition_to_leave_awake_state = 0;
+int condition_to_leave_blink_state = 0;
 int next_state = SLEEP_ENTRY;
 
 int main(void)
@@ -191,10 +191,17 @@ int main(void)
                 }
                 break;  // break out of the switch statement without evaluating other cases
             
-                if (condition_to_leave_awake_state) {
+                if (condition_to_leave_blink_state) {
                     // state = AWAKE_EXIT;  // transition to the next state
                 }
                 break;
+
+                if (reset_button_event) {
+                    // do something based on the event
+                    // state = SLEEP_ENTRY;
+                    gpio_pin_toggle_dt(&error_led);
+                    reset_button_event = 0;  // clear the event after taking action
+                } 
             
             // case AWAKE_EXIT:
             //     // do something on exit from the awake state
@@ -253,5 +260,17 @@ void sleep_button_callback(const struct device *dev, struct gpio_callback *cb, u
 void reset_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
 {
     reset_button_event = 1;  // conditional statement in main() can now do something based on the event detection
+                             // we can also use actual system kernel event flags, but this is simpler (for now)
+}
+
+void freq_up_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
+{
+    freq_up_button_event = 1;  // conditional statement in main() can now do something based on the event detection
+                             // we can also use actual system kernel event flags, but this is simpler (for now)
+}
+
+void freq_down_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
+{
+    freq_down_button_event = 1;  // conditional statement in main() can now do something based on the event detection
                              // we can also use actual system kernel event flags, but this is simpler (for now)
 }
