@@ -13,9 +13,9 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_DBG);
 #define HEARTBEAT_TOGGLE_INTERVAL_MS 500
 #define FREQ_UPPER_LIMIT_HZ 5
 #define FREQ_LOWER_LIMIT_HZ 1
-#define DEFAULT_FREQ_HZ 2
-#define FREQ_UP_STEP_HZ 1
-#define FREQ_DOWN_STEP_HZ 1
+#define LED_BLINK_FREQ_HZ 2
+#define FREQ_UP_INC_HZ 1
+#define FREQ_DOWN_INC_HZ 1
 
 // declare function prototypes
 
@@ -49,7 +49,7 @@ static struct gpio_callback freq_up_button_cb;  // example; need one per callbac
 static struct gpio_callback freq_down_button_cb;  // example; need one per callback (button)
 
 // define states for state machine (THESE ARE ONLY PLACEHOLDERS)
-enum states {INIT, BLINK_ENTRY, BLINK_RUN, SLEEP_ENTRY, SLEEP_RUN, ERROR_ENTRY, ERROR_RUN, ERROR_EXIT}
+enum states {INIT, BLINK_ENTRY, BLINK_RUN, SLEEP_ENTRY, SLEEP_RUN, ERROR_ENTRY, ERROR_RUN, ERROR_EXIT};
 int state = INIT; // initial state
 
 struct led {
@@ -79,7 +79,7 @@ struct led heartbeat_led_status = {
 
 // placeholder variables
 int condition_to_leave_awake_state = 0;
-int next_state = SLEEP_ENTRY
+int next_state = SLEEP_ENTRY;
 
 int main(void)
 {
@@ -173,15 +173,15 @@ int main(void)
                 gpio_init_callback(&reset_button_cb, reset_button_callback, BIT(reset_button.pin)); // associate callback with GPIO pin
                 gpio_add_callback_dt(&reset_button, &reset_button_cb);
 
-                state = AWAKE_ENTRY;  // transition to the next state
+                state = BLINK_ENTRY;  // transition to the next state
                 break;
 
-            case AWAKE_ENTRY:
+            case BLINK_ENTRY:
                 // do something on upon first entering the awake state
-                state = AWAKE_RUN;  // transition to the next state
+                state = BLINK_RUN;  // transition to the next state
                 break;
 
-            case AWAKE_RUN:
+            case BLINK_RUN:
                 // do something
 
                 if (current_time - heartbeat_led_status.toggle_time > HEARTBEAT_TOGGLE_INTERVAL_MS) {
@@ -192,22 +192,40 @@ int main(void)
                 break;  // break out of the switch statement without evaluating other cases
             
                 if (condition_to_leave_awake_state) {
-                    state = AWAKE_EXIT;  // transition to the next state
+                    // state = AWAKE_EXIT;  // transition to the next state
                 }
                 break;
             
-            case AWAKE_EXIT:
-                // do something on exit from the awake state
-                state = next_state;  // transition to the next state
-                break;
+            // case AWAKE_EXIT:
+            //     // do something on exit from the awake state
+            //     state = next_state;  // transition to the next state
+            //     break;
 
-            case SLEEP:
+            case SLEEP_ENTRY:
                 // want to change what the buttons do in a different state?
                 // gpio_remove_callback_dt(button_gpio_struct, &original_button_cb);
                 // gpio_add_callback_dt(button_gpio_struct, &new_button_cb);
             
                 // OR, want to disable the button entirely?
                 // gpio_pin_interrupt_configure_dt(&sw0, GPIO_INT_DISABLE);
+            case SLEEP_RUN:
+                // do something
+                break;
+
+            case ERROR_ENTRY:
+                // do something on upon first entering the error state
+                state = ERROR_RUN;  // transition to the next state
+                break;
+            
+            case ERROR_RUN:
+                // do something
+                break;  // break out of the switch statement without evaluating other cases
+            
+            case ERROR_EXIT:
+                // do something on exit from the error state
+                state = next_state;  // transition to the next state
+                break;
+
             default:
                 // handle unexpected state
                 break;
@@ -216,7 +234,7 @@ int main(void)
         // test for the callback event state in your code
         if (sleep_button_event) {
             // do something based on the event
-            state = SLEEP;
+            state = SLEEP_ENTRY;
             sleep_button_event = 0;  // clear the event after taking action
         } 
 
