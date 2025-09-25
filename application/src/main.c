@@ -10,10 +10,10 @@
 LOG_MODULE_REGISTER(main, LOG_LEVEL_DBG);
 
 // define macros 
-#define HEARTBEAT_TOGGLE_INTERVAL_MS 500
+#define HEARTBEAT_TOGGLE_INTERVAL_MS 500 // 1 Hz blink rate
 #define FREQ_UPPER_LIMIT_HZ 5
 #define FREQ_LOWER_LIMIT_HZ 1
-#define LED_BLINK_FREQ_HZ 2
+#define LED_BLINK_FREQ_HZ 2 // 2 Hz = 250 ms interval --> 500/FREQ
 #define FREQ_UP_INC_HZ 1
 #define FREQ_DOWN_INC_HZ 1
 
@@ -130,17 +130,17 @@ int main(void)
                     LOG_ERR("Cannot configure heartbeat LED.");
                     return err;
                 }
-                err = gpio_pin_configure_dt(&ivpump_led, GPIO_OUTPUT_ACTIVE);
+                err = gpio_pin_configure_dt(&ivpump_led, GPIO_OUTPUT_INACTIVE);
                 if (err < 0) {
                     LOG_ERR("Cannot configure ivpump LED.");
                     return err;
                 }
-                err = gpio_pin_configure_dt(&buzzer_led, GPIO_OUTPUT_ACTIVE);
+                err = gpio_pin_configure_dt(&buzzer_led, GPIO_OUTPUT_INACTIVE);
                 if (err < 0) {
                     LOG_ERR("Cannot configure buzzer LED.");
                     return err;
                 }
-                err = gpio_pin_configure_dt(&error_led, GPIO_OUTPUT_ACTIVE);
+                err = gpio_pin_configure_dt(&error_led, GPIO_OUTPUT_INACTIVE);
                 if (err < 0) {
                     LOG_ERR("Cannot configure error LED.");
                     return err;
@@ -218,7 +218,7 @@ int main(void)
             
                 // OR, want to disable the button entirely?
                 // gpio_pin_interrupt_configure_dt(&sw0, GPIO_INT_DISABLE);
-
+                
             case SLEEP_RUN:
                 // do something
                 break;
