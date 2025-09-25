@@ -49,7 +49,7 @@ static struct gpio_callback freq_up_button_cb;  // example; need one per callbac
 static struct gpio_callback freq_down_button_cb;  // example; need one per callback (button)
 
 // define states for state machine (THESE ARE ONLY PLACEHOLDERS)
-enum states { INIT, AWAKE_ENTRY, AWAKE_RUN, AWAKE_EXIT, SLEEP, ERROR };
+enum states {INIT, BLINK_ENTRY, BLINK_RUN, SLEEP_ENTRY, SLEEP_RUN, ERROR_ENTRY, ERROR_RUN, ERROR_EXIT}
 int state = INIT; // initial state
 
 struct led {
@@ -79,7 +79,7 @@ struct led heartbeat_led_status = {
 
 // placeholder variables
 int condition_to_leave_awake_state = 0;
-int next_state = SLEEP;
+int next_state = SLEEP_ENTRY
 
 int main(void)
 {
@@ -165,7 +165,8 @@ int main(void)
                     LOG_ERR("Cannot attach callback to freq down button.");
                 }
                 // populate CB struct with information about the CB function and pin
-                // Reset button could bw in init
+                // Reset button could be in init
+                // whenever we need to reenable a button after disableing (when we reenter blink state)
                 gpio_init_callback(&sleep_button_cb, sleep_button_callback, BIT(sleep_button.pin)); // associate callback with GPIO pin
                 gpio_add_callback_dt(&sleep_button, &sleep_button_cb);
 
