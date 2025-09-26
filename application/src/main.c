@@ -96,7 +96,7 @@ int main(void)
         // gpio_pin_toggle_dt() - toggle the state of a pin (e.g. gpio_pin_toggle_dt(&led0))
     
         int64_t current_time = k_uptime_get();  // get the current time in milliseconds
-        int64_t state_entry_time = 0;  // time at which we entered the current state
+        // int64_t state_entry_time = 0;  // time at which we entered the current state
 
         switch (state) {
             case INIT:
@@ -238,6 +238,19 @@ int main(void)
                         LOG_WRN("Frequency at upper limit, cannot increase further.");  // logging module output
                     }
                     freq_up_button_event = 0;  // clear the event after taking action
+                }
+
+                if (freq_down_button_event) {
+                    LOG_INF("Freq down button pressed.");  // logging module output
+                    if (freq_now > FREQ_LOWER_LIMIT_HZ) {
+                        freq_now -= FREQ_DOWN_INC_HZ;
+                        LOG_INF("Frequency decreased to %d Hz", freq_now);  // logging module output
+                    } else {
+                        condition_to_leave_blink_state = 1;  // just to demonstrate state transition
+                        next_state = ERROR_ENTRY;
+                        LOG_WRN("Frequency at lower limit, cannot decrease further.");  // logging module output
+                    }
+                    freq_down_button_event = 0;  // clear the event after taking action
                 }
 
                 if (reset_button_event) {
