@@ -291,13 +291,20 @@ int main(void)
                 LOG_ERR("Entering error state!");  // logging module output
                 gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED
                 gpio_pin_set_dt(&buzzer_led, 0);  // turn off buz
-                gpio_pin_set_dt(&error_led, 1);  // turn on error LED    
+                gpio_pin_set_dt(&error_led, 1);  // turn on error LED  
             // gpio_remove_callback_dt(&sleep_button, &sleep_button_cb);
                 // do something on upon first entering the error state
                 state = ERROR_RUN;  // transition to the next state
                 break;
             
             case ERROR_RUN:
+                if (current_time - heartbeat_led_status.toggle_time > HEARTBEAT_TOGGLE_INTERVAL_MS) {
+                    gpio_pin_toggle_dt(&heartbeat_led);
+                    LOG_INF("Heartbeat LED toggled.");  // logging module output
+                    heartbeat_led_status.illuminated = !heartbeat_led_status.illuminated;
+                    // gpio_pin_set_dt() - explicitly set the state of a pin (e.g. gpio_pin_set_dt(&led0, 1))
+                    heartbeat_led_status.toggle_time = current_time;
+                }
                 // do something
                 break;  // break out of the switch statement without evaluating other cases
             
