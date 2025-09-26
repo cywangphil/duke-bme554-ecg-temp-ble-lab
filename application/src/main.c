@@ -49,7 +49,7 @@ static struct gpio_callback freq_up_button_cb;  // example; need one per callbac
 static struct gpio_callback freq_down_button_cb;  // example; need one per callback (button)
 
 // define states for state machine (THESE ARE ONLY PLACEHOLDERS)
-enum states {INIT, BLINK_ENTRY, BLINK_RUN, BLINK_EXIT, SLEEP_ENTRY, SLEEP_RUN, ERROR_ENTRY, ERROR_RUN, ERROR_EXIT};
+enum states {INIT, BLINK_ENTRY, BLINK_RUN, BLINK_EXIT, SLEEP_ENTRY, SLEEP_RUN, SLEEP_EXIT, ERROR_ENTRY, ERROR_RUN, ERROR_EXIT};
 int state = INIT; // initial state
 
 struct led {
@@ -296,6 +296,8 @@ int main(void)
                 gpio_pin_set_dt(&buzzer_led, 0);  // turn off buz
                 gpio_pin_set_dt(&error_led, 1);  // turn on error LED  
 
+                freq_now;
+
                 state = SLEEP_RUN;  // transition to the next state
                 break;
 
@@ -308,8 +310,26 @@ int main(void)
                     // gpio_pin_set_dt() - explicitly set the state of a pin (e.g. gpio_pin_set_dt(&led0, 1))
                     heartbeat_led_status.toggle_time = current_time;
                 }
+
+                if (sleep_button_event) {
+                    // do something based on the event
+                    LOG_INF("Sleep button pressed, resume blinking.");  // logging module output
+                    LOG_INF("Frequency remains at %d Hz", freq_now);  // logging module output
+                    condition_to_leave_blink_state = 1;  // just to demonstrate state transition
+                    next_state = BLINK_ENTRY;
+                    sleep_button_event = 0;  // clear the event after taking action
+                }
+                
+                if (condition_to_leave_blink_state) {
+                    state = SLEEP_EXIT;  // transition to the next state
+                }
                 // do something
                 break;
+
+            case SLEEP_EXIT:
+                
+                state = next_state;  // transition to the next state
+                break;// do something on exit from the sleep state
 
             case ERROR_ENTRY:
                 LOG_ERR("Entering error state!");  // logging module output
@@ -355,11 +375,11 @@ int main(void)
         }
 
         // test for the callback event state in your code
-        if (sleep_button_event) {
-            // do something based on the event
-            state = SLEEP_ENTRY;
-            sleep_button_event = 0;  // clear the event after taking action
-        } 
+        // if (sleep_button_event) {
+        //     // do something based on the event
+        //     state = SLEEP_ENTRY;
+        //     sleep_button_event = 0;  // clear the event after taking action
+        // } 
 
     
         k_msleep(10);  // include a very short sleep statement to allow any LOG messages to be printed
