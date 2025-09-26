@@ -294,7 +294,7 @@ int main(void)
                 LOG_WRN("Entering sleep state!");  // logging module output
                 gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED
                 gpio_pin_set_dt(&buzzer_led, 0);  // turn off buz
-                gpio_pin_set_dt(&error_led, 1);  // turn on error LED  
+                gpio_pin_set_dt(&error_led, 0);  // turn on error LED  
 
                 freq_now;
 
@@ -318,6 +318,16 @@ int main(void)
                     condition_to_leave_blink_state = 1;  // just to demonstrate state transition
                     next_state = BLINK_ENTRY;
                     sleep_button_event = 0;  // clear the event after taking action
+                }
+
+                if (reset_button_event) {
+                    // do something based on the event
+                    // state = SLEEP_ENTRY;
+                    freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
+                    LOG_INF("Reset button pressed, freq reset to %d hz.", freq_now);  // logging module output
+                    reset_button_event = 0;  // clear the event after taking action
+                    condition_to_leave_blink_state = 1;  // just to demonstrate state transition
+                    next_state = BLINK_ENTRY; // stay in blink state
                 }
                 
                 if (condition_to_leave_blink_state) {
