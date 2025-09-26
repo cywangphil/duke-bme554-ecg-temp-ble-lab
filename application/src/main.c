@@ -49,7 +49,7 @@ static struct gpio_callback freq_up_button_cb;  // example; need one per callbac
 static struct gpio_callback freq_down_button_cb;  // example; need one per callback (button)
 
 // define states for state machine (THESE ARE ONLY PLACEHOLDERS)
-enum states {INIT, BLINK_ENTRY, BLINK_RUN, SLEEP_ENTRY, SLEEP_RUN, ERROR_ENTRY, ERROR_RUN, ERROR_EXIT};
+enum states {INIT, BLINK_ENTRY, BLINK_RUN, BLINK_EXIT, SLEEP_ENTRY, SLEEP_RUN, ERROR_ENTRY, ERROR_RUN, ERROR_EXIT};
 int state = INIT; // initial state
 
 struct led {
@@ -80,6 +80,8 @@ struct led buzzer_led_status = {
 // placeholder variables
 int condition_to_leave_blink_state = 0;
 int next_state = SLEEP_ENTRY;
+int freq_now = LED_BLINK_FREQ_HZ;
+
 
 int main(void)
 {
@@ -95,8 +97,6 @@ int main(void)
     
         int64_t current_time = k_uptime_get();  // get the current time in milliseconds
         int64_t state_entry_time = 0;  // time at which we entered the current state
-
-        int freq_now = LED_BLINK_FREQ_HZ;
 
         switch (state) {
             case INIT:
@@ -176,11 +176,25 @@ int main(void)
                 gpio_init_callback(&reset_button_cb, reset_button_callback, BIT(reset_button.pin)); // associate callback with GPIO pin
                 gpio_add_callback_dt(&reset_button, &reset_button_cb);
 
+                gpio_init_callback(&freq_up_button_cb, freq_up_button_callback, BIT(freq_up_button.pin)); // associate callback with GPIO pin
+
+                gpio_init_callback(&freq_down_button_cb, freq_down_button_callback, BIT(freq_down_button.pin)); // associate callback with GPIO pin
+
                 state = BLINK_ENTRY;  // transition to the next state
                 break;
 
+            // case INIT_EXIT:
+            //     state = BLINK_ENTRY;
+            //     break;
+
             case BLINK_ENTRY:
                 // do something on upon first entering the awake state
+                // populate CB struct with information about the CB function and pin
+                // Reset button could be in init
+                // whenever we need to reenable a button after disableing (when we reenter blink state)
+                LOG_INF("Entering blink state.");  // logging module output
+                gpio_add_callback_dt(&freq_up_button, &freq_up_button_cb);
+                gpio_add_callback_dt(&freq_down_button, &freq_down_button_cb);
                 state = BLINK_RUN;  // transition to the next state
                 break;
 
@@ -212,11 +226,19 @@ int main(void)
                     ivpump_led_status.toggle_time = current_time;
                 }                
                 // break;  // break out of the switch statement without evaluating other cases
-            
-                // if (condition_to_leave_blink_state) {
-                //     // state = AWAKE_EXIT;  // transition to the next state
-                // }
-                // break;
+
+                if (freq_up_button_event) {
+                    LOG_INF("Freq up button pressed.");  // logging module output
+                    if (freq_now < FREQ_UPPER_LIMIT_HZ) {
+                        freq_now += FREQ_UP_INC_HZ;
+                        LOG_INF("Frequency increased to %d Hz", freq_now);  // logging module output
+                    } else {
+                        condition_to_leave_blink_state = 1;  // just to demonstrate state transition
+                        next_state = ERROR_ENTRY;
+                        LOG_WRN("Frequency at upper limit, cannot increase further.");  // logging module output
+                    }
+                    freq_up_button_event = 0;  // clear the event after taking action
+                }
 
                 if (reset_button_event) {
                     // do something based on the event
@@ -224,12 +246,21 @@ int main(void)
                     LOG_INF("Reset button pressed, toggling error LED.");  // logging module output
                     gpio_pin_toggle_dt(&error_led);
                     reset_button_event = 0;  // clear the event after taking action
-                } 
-            
-            // case AWAKE_EXIT:
-            //     // do something on exit from the awake state
-            //     state = next_state;  // transition to the next state
-            //     break;
+                }
+
+                if (condition_to_leave_blink_state) {
+                    state = BLINK_EXIT;  // transition to the next state
+                }
+                
+                break;
+
+            case BLINK_EXIT:
+                gpio_remove_callback_dt(&freq_up_button, &freq_up_button_cb);
+                gpio_remove_callback_dt(&freq_down_button, &freq_down_button_cb);
+                // do something on exit from the awake state
+                condition_to_leave_blink_state = 0; // reset the condition variable
+                state = next_state;  // transition to the next state
+                break;
 
             case SLEEP_ENTRY:
                 // want to change what the buttons do in a different state?
@@ -244,6 +275,9 @@ int main(void)
                 break;
 
             case ERROR_ENTRY:
+                LOG_ERR("Entering error state!");  // logging module output
+                gpio_pin_set_dt(&error_led, 1);  // turn on error LED    
+            // gpio_remove_callback_dt(&sleep_button, &sleep_button_cb);
                 // do something on upon first entering the error state
                 state = ERROR_RUN;  // transition to the next state
                 break;
