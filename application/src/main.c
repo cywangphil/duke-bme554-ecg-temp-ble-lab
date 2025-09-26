@@ -261,13 +261,14 @@ int main(void)
                     sleep_button_event = 0;  // clear the event after taking action
                 }
 
-                // if (reset_button_event) {
-                //     // do something based on the event
-                //     // state = SLEEP_ENTRY;
-                //     LOG_INF("Reset button pressed, toggling error LED.");  // logging module output
-                //     gpio_pin_toggle_dt(&error_led);
-                //     reset_button_event = 0;  // clear the event after taking action
-                // }
+                if (reset_button_event) {
+                    // do something based on the event
+                    // state = SLEEP_ENTRY;
+                    freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
+                    LOG_INF("Reset button pressed, freq reset to 2 hz.");  // logging module output
+                    reset_button_event = 0;  // clear the event after taking action
+                    next_state = BLINK_ENTRY; // stay in blink state
+                }
 
                 if (condition_to_leave_blink_state) {
                     state = BLINK_EXIT;  // transition to the next state
