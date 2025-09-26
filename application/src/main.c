@@ -276,6 +276,8 @@ int main(void)
 
             case ERROR_ENTRY:
                 LOG_ERR("Entering error state!");  // logging module output
+                gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED
+                gpio_pin_set_dt(&buzzer_led, 0);  // turn off buz
                 gpio_pin_set_dt(&error_led, 1);  // turn on error LED    
             // gpio_remove_callback_dt(&sleep_button, &sleep_button_cb);
                 // do something on upon first entering the error state
