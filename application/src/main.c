@@ -329,11 +329,23 @@ int main(void)
                     // gpio_pin_set_dt() - explicitly set the state of a pin (e.g. gpio_pin_set_dt(&led0, 1))
                     heartbeat_led_status.toggle_time = current_time;
                 }
+
+                if (reset_button_event) {
+                    // do something based on the event
+                    // state = SLEEP_ENTRY;
+                    freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
+                    LOG_INF("Reset button pressed, freq reset to 2 hz.");  // logging module output
+                    reset_button_event = 0;  // clear the event after taking action
+                    state = ERROR_EXIT;
+                    next_state = BLINK_ENTRY; // stay in blink state
+                }
+
                 // do something
                 break;  // break out of the switch statement without evaluating other cases
             
             case ERROR_EXIT:
                 // do something on exit from the error state
+                gpio_pin_set_dt(&error_led, 0);  // turn off error LED
                 state = next_state;  // transition to the next state
                 break;
 
