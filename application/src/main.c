@@ -253,13 +253,21 @@ int main(void)
                     freq_down_button_event = 0;  // clear the event after taking action
                 }
 
-                if (reset_button_event) {
+                if (sleep_button_event) {
                     // do something based on the event
-                    // state = SLEEP_ENTRY;
-                    LOG_INF("Reset button pressed, toggling error LED.");  // logging module output
-                    gpio_pin_toggle_dt(&error_led);
-                    reset_button_event = 0;  // clear the event after taking action
+                    LOG_INF("Sleep button pressed.");  // logging module output
+                    condition_to_leave_blink_state = 1;  // just to demonstrate state transition
+                    next_state = SLEEP_ENTRY;
+                    sleep_button_event = 0;  // clear the event after taking action
                 }
+
+                // if (reset_button_event) {
+                //     // do something based on the event
+                //     // state = SLEEP_ENTRY;
+                //     LOG_INF("Reset button pressed, toggling error LED.");  // logging module output
+                //     gpio_pin_toggle_dt(&error_led);
+                //     reset_button_event = 0;  // clear the event after taking action
+                // }
 
                 if (condition_to_leave_blink_state) {
                     state = BLINK_EXIT;  // transition to the next state
@@ -282,8 +290,23 @@ int main(void)
             
                 // OR, want to disable the button entirely?
                 // gpio_pin_interrupt_configure_dt(&sw0, GPIO_INT_DISABLE);
-                
+                LOG_WRN("Entering sleep state!");  // logging module output
+                gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED
+                gpio_pin_set_dt(&buzzer_led, 0);  // turn off buz
+                gpio_pin_set_dt(&error_led, 1);  // turn on error LED  
+
+                state = SLEEP_RUN;  // transition to the next state
+                break;
+
             case SLEEP_RUN:
+                // LOG_INF("In sleep state...");  // logging module output
+                if (current_time - heartbeat_led_status.toggle_time > HEARTBEAT_TOGGLE_INTERVAL_MS) {
+                    gpio_pin_toggle_dt(&heartbeat_led);
+                    LOG_INF("Heartbeat LED toggled.");  // logging module output
+                    heartbeat_led_status.illuminated = !heartbeat_led_status.illuminated;
+                    // gpio_pin_set_dt() - explicitly set the state of a pin (e.g. gpio_pin_set_dt(&led0, 1))
+                    heartbeat_led_status.toggle_time = current_time;
+                }
                 // do something
                 break;
 
