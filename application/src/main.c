@@ -279,6 +279,7 @@ int main(void)
             case BLINK_EXIT:
                 gpio_remove_callback_dt(&freq_up_button, &freq_up_button_cb);
                 gpio_remove_callback_dt(&freq_down_button, &freq_down_button_cb);
+                
                 // do something on exit from the awake state
                 condition_to_leave_blink_state = 0; // reset the condition variable
                 state = next_state;  // transition to the next state
@@ -337,7 +338,8 @@ int main(void)
                 break;
 
             case SLEEP_EXIT:
-                
+                gpio_pin_set_dt(&ivpump_led, 1);  // turn off ivpump LED
+                gpio_pin_set_dt(&buzzer_led, 0);  // turn off buz
                 state = next_state;  // transition to the next state
                 break;// do something on exit from the sleep state
 
@@ -376,6 +378,8 @@ int main(void)
             case ERROR_EXIT:
                 // do something on exit from the error state
                 gpio_pin_set_dt(&error_led, 0);  // turn off error LED
+                gpio_pin_set_dt(&ivpump_led, 1);  // turn off ivpump LED
+                gpio_pin_set_dt(&buzzer_led, 0);  // turn off buz
                 state = next_state;  // transition to the next state
                 break;
 
