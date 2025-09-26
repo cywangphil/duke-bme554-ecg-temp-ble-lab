@@ -62,15 +62,15 @@ struct led heartbeat_led_status = {
     .illuminated = false
 };
 
-// struct led heartbeat_led_status = {
-//     .toggle_time = 0,
-//     .illuminated = false
-// };
+struct led ivpump_led_status = {
+    .toggle_time = 0,
+    .illuminated = false
+};
 
-// struct led heartbeat_led_status = {
-//     .toggle_time = 0,
-//     .illuminated = false
-// };
+struct led buzzer_led_status = {
+    .toggle_time = 0,
+    .illuminated = false
+};
 
 // struct led heartbeat_led_status = {
 //     .toggle_time = 0,
@@ -94,6 +94,9 @@ int main(void)
         // gpio_pin_toggle_dt() - toggle the state of a pin (e.g. gpio_pin_toggle_dt(&led0))
     
         int64_t current_time = k_uptime_get();  // get the current time in milliseconds
+        int64_t state_entry_time = 0;  // time at which we entered the current state
+
+        int freq_now = LED_BLINK_FREQ_HZ;
 
         switch (state) {
             case INIT:
@@ -130,7 +133,7 @@ int main(void)
                     LOG_ERR("Cannot configure heartbeat LED.");
                     return err;
                 }
-                err = gpio_pin_configure_dt(&ivpump_led, GPIO_OUTPUT_INACTIVE);
+                err = gpio_pin_configure_dt(&ivpump_led, GPIO_OUTPUT_ACTIVE);
                 if (err < 0) {
                     LOG_ERR("Cannot configure ivpump LED.");
                     return err;
@@ -183,7 +186,8 @@ int main(void)
 
             case BLINK_RUN:
                 // do something
-
+                // state_entry_time = current_time;
+                // ivpump_led_status.toggle_time = current_time;
                 if (current_time - heartbeat_led_status.toggle_time > HEARTBEAT_TOGGLE_INTERVAL_MS) {
                     gpio_pin_toggle_dt(&heartbeat_led);
                     LOG_INF("Heartbeat LED toggled.");  // logging module output
@@ -191,6 +195,22 @@ int main(void)
                     // gpio_pin_set_dt() - explicitly set the state of a pin (e.g. gpio_pin_set_dt(&led0, 1))
                     heartbeat_led_status.toggle_time = current_time;
                 }
+
+                ivpump_led_status.illuminated = false;
+
+                buzzer_led_status.illuminated = true;
+                // gpio_pin_set_dt(&buzzer_led, 1);
+                
+                if (current_time - ivpump_led_status.toggle_time > HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now) {
+                    gpio_pin_toggle_dt(&ivpump_led);
+                    LOG_INF("IV Pump LED toggled.");  // logging module output
+                    gpio_pin_toggle_dt(&buzzer_led);
+                    LOG_INF("Buzzer LED toggled.");  // logging module output
+                    ivpump_led_status.illuminated = !ivpump_led_status.illuminated;
+                    buzzer_led_status.illuminated = !buzzer_led_status.illuminated;
+                    // gpio_pin_set_dt() - explicitly set the state of a pin (e.g. gpio_pin_set_dt(&led0, 1))
+                    ivpump_led_status.toggle_time = current_time;
+                }                
                 // break;  // break out of the switch statement without evaluating other cases
             
                 // if (condition_to_leave_blink_state) {
