@@ -208,6 +208,9 @@ int main(void)
                 gpio_add_callback_dt(&freq_down_button, &freq_down_button_cb);
                 state = BLINK_RUN;  // transition to the next state
                 k_timer_start(&heartbeat_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS));
+                k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
+                gpio_pin_set_dt(&ivpump_led, 1);  // turn on ivpump LED
+                gpio_pin_set_dt(&buzzer_led, 0);  // turn off buz
 
                 break;
 
@@ -229,16 +232,16 @@ int main(void)
                 buzzer_led_status.illuminated = true;
                 // gpio_pin_set_dt(&buzzer_led, 1);
                 
-                if (current_time - ivpump_led_status.toggle_time > HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now) {
-                    gpio_pin_toggle_dt(&ivpump_led);
-                    LOG_INF("IV Pump LED toggled.");  // logging module output
-                    gpio_pin_toggle_dt(&buzzer_led);
-                    LOG_INF("Buzzer LED toggled.");  // logging module output
-                    ivpump_led_status.illuminated = !ivpump_led_status.illuminated;
-                    buzzer_led_status.illuminated = !buzzer_led_status.illuminated;
-                    // gpio_pin_set_dt() - explicitly set the state of a pin (e.g. gpio_pin_set_dt(&led0, 1))
-                    ivpump_led_status.toggle_time = current_time;
-                }                
+                // if (current_time - ivpump_led_status.toggle_time > HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now) {
+                //     gpio_pin_toggle_dt(&ivpump_led);
+                //     LOG_INF("IV Pump LED toggled.");  // logging module output
+                //     gpio_pin_toggle_dt(&buzzer_led);
+                //     LOG_INF("Buzzer LED toggled.");  // logging module output
+                //     ivpump_led_status.illuminated = !ivpump_led_status.illuminated;
+                //     buzzer_led_status.illuminated = !buzzer_led_status.illuminated;
+                //     // gpio_pin_set_dt() - explicitly set the state of a pin (e.g. gpio_pin_set_dt(&led0, 1))
+                //     ivpump_led_status.toggle_time = current_time;
+                // }                
                 // break;  // break out of the switch statement without evaluating other cases
 
                 if (freq_up_button_event) {
@@ -246,6 +249,7 @@ int main(void)
                     if (freq_now < FREQ_UPPER_LIMIT_HZ) {
                         freq_now += FREQ_UP_INC_HZ;
                         LOG_INF("Frequency increased to %d Hz", freq_now);  // logging module output
+                        k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
                     } else {
                         condition_to_leave_blink_state = 1;  // just to demonstrate state transition
                         next_state = ERROR_ENTRY;
@@ -259,6 +263,7 @@ int main(void)
                     if (freq_now > FREQ_LOWER_LIMIT_HZ) {
                         freq_now -= FREQ_DOWN_INC_HZ;
                         LOG_INF("Frequency decreased to %d Hz", freq_now);  // logging module output
+                        k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
                     } else {
                         condition_to_leave_blink_state = 1;  // just to demonstrate state transition
                         next_state = ERROR_ENTRY;
@@ -294,6 +299,7 @@ int main(void)
                 gpio_remove_callback_dt(&freq_up_button, &freq_up_button_cb);
                 gpio_remove_callback_dt(&freq_down_button, &freq_down_button_cb);
                 
+                k_timer_stop(&blink_timer);
                 // do something on exit from the awake state
                 condition_to_leave_blink_state = 0; // reset the condition variable
                 state = next_state;  // transition to the next state
@@ -449,8 +455,16 @@ void heartbeat_timer_stop(struct k_timer *heartbeat_timer){
     // nothing to do here
 }
 void blink_timer_handler(struct k_timer *blink_timer){
+    gpio_pin_toggle_dt(&ivpump_led);
+    LOG_INF("IV Pump LED toggled.");  // logging module output
+    gpio_pin_toggle_dt(&buzzer_led);
+    LOG_INF("Buzzer LED toggled.");  // logging module output
+    ivpump_led_status.illuminated = !ivpump_led_status.illuminated;
+    buzzer_led_status.illuminated = !buzzer_led_status.illuminated;
     // nothing to do here
 }
 void blink_timer_stop(struct k_timer *blink_timer){
+    gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED
+    gpio_pin_set_dt(&buzzer_led, 0);  // turn off buz
     // nothing to do here
 }
