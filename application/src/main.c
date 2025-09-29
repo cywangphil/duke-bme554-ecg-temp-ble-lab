@@ -48,6 +48,17 @@ static struct gpio_callback reset_button_cb;  // example; need one per callback 
 static struct gpio_callback freq_up_button_cb;  // example; need one per callback (button)  
 static struct gpio_callback freq_down_button_cb;  // example; need one per callback (button)
 
+// define timers
+void heartbeat_timer_handler(struct k_timer *heartbeat_timer);
+void heartbeat_timer_stop(struct k_timer *heartbeat_timer);
+// void heartbeat_timer_work_handler(struct k_work *timer_work);
+void blink_timer_handler(struct k_timer *blink_timer);
+void blink_timer_stop(struct k_timer *blink_timer);
+// void blink_timer_work_handler(struct k_work *timer_work);
+
+K_TIMER_DEFINE(heartbeat_timer, heartbeat_timer_handler, heartbeat_timer_stop);
+K_TIMER_DEFINE(blink_timer, blink_timer_handler, blink_timer_stop);
+
 // define states for state machine (THESE ARE ONLY PLACEHOLDERS)
 enum states {INIT, BLINK_ENTRY, BLINK_RUN, BLINK_EXIT, SLEEP_ENTRY, SLEEP_RUN, SLEEP_EXIT, ERROR_ENTRY, ERROR_RUN, ERROR_EXIT};
 int state = INIT; // initial state
@@ -196,19 +207,22 @@ int main(void)
                 gpio_add_callback_dt(&freq_up_button, &freq_up_button_cb);
                 gpio_add_callback_dt(&freq_down_button, &freq_down_button_cb);
                 state = BLINK_RUN;  // transition to the next state
+                k_timer_start(&heartbeat_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS));
+
                 break;
 
             case BLINK_RUN:
                 // do something
                 // state_entry_time = current_time;
                 // ivpump_led_status.toggle_time = current_time;
-                if (current_time - heartbeat_led_status.toggle_time > HEARTBEAT_TOGGLE_INTERVAL_MS) {
-                    gpio_pin_toggle_dt(&heartbeat_led);
-                    LOG_INF("Heartbeat LED toggled.");  // logging module output
-                    heartbeat_led_status.illuminated = !heartbeat_led_status.illuminated;
-                    // gpio_pin_set_dt() - explicitly set the state of a pin (e.g. gpio_pin_set_dt(&led0, 1))
-                    heartbeat_led_status.toggle_time = current_time;
-                }
+                // if (current_time - heartbeat_led_status.toggle_time > HEARTBEAT_TOGGLE_INTERVAL_MS) {
+                //     gpio_pin_toggle_dt(&heartbeat_led);
+                //     LOG_INF("Heartbeat LED toggled.");  // logging module output
+                //     heartbeat_led_status.illuminated = !heartbeat_led_status.illuminated;
+                //     // gpio_pin_set_dt() - explicitly set the state of a pin (e.g. gpio_pin_set_dt(&led0, 1))
+                //     heartbeat_led_status.toggle_time = current_time;
+                // }
+
 
                 ivpump_led_status.illuminated = false;
 
@@ -304,13 +318,13 @@ int main(void)
 
             case SLEEP_RUN:
                 // LOG_INF("In sleep state...");  // logging module output
-                if (current_time - heartbeat_led_status.toggle_time > HEARTBEAT_TOGGLE_INTERVAL_MS) {
-                    gpio_pin_toggle_dt(&heartbeat_led);
-                    LOG_INF("Heartbeat LED toggled.");  // logging module output
-                    heartbeat_led_status.illuminated = !heartbeat_led_status.illuminated;
-                    // gpio_pin_set_dt() - explicitly set the state of a pin (e.g. gpio_pin_set_dt(&led0, 1))
-                    heartbeat_led_status.toggle_time = current_time;
-                }
+                // if (current_time - heartbeat_led_status.toggle_time > HEARTBEAT_TOGGLE_INTERVAL_MS) {
+                //     gpio_pin_toggle_dt(&heartbeat_led);
+                //     LOG_INF("Heartbeat LED toggled.");  // logging module output
+                //     heartbeat_led_status.illuminated = !heartbeat_led_status.illuminated;
+                //     // gpio_pin_set_dt() - explicitly set the state of a pin (e.g. gpio_pin_set_dt(&led0, 1))
+                //     heartbeat_led_status.toggle_time = current_time;
+                // }
 
                 if (sleep_button_event) {
                     // do something based on the event
@@ -354,13 +368,13 @@ int main(void)
                 break;
             
             case ERROR_RUN:
-                if (current_time - heartbeat_led_status.toggle_time > HEARTBEAT_TOGGLE_INTERVAL_MS) {
-                    gpio_pin_toggle_dt(&heartbeat_led);
-                    LOG_INF("Heartbeat LED toggled.");  // logging module output
-                    heartbeat_led_status.illuminated = !heartbeat_led_status.illuminated;
-                    // gpio_pin_set_dt() - explicitly set the state of a pin (e.g. gpio_pin_set_dt(&led0, 1))
-                    heartbeat_led_status.toggle_time = current_time;
-                }
+                // if (current_time - heartbeat_led_status.toggle_time > HEARTBEAT_TOGGLE_INTERVAL_MS) {
+                //     gpio_pin_toggle_dt(&heartbeat_led);
+                //     LOG_INF("Heartbeat LED toggled.");  // logging module output
+                //     heartbeat_led_status.illuminated = !heartbeat_led_status.illuminated;
+                //     // gpio_pin_set_dt() - explicitly set the state of a pin (e.g. gpio_pin_set_dt(&led0, 1))
+                //     heartbeat_led_status.toggle_time = current_time;
+                // }
 
                 if (reset_button_event) {
                     // do something based on the event
@@ -423,4 +437,20 @@ void freq_down_button_callback(const struct device *dev, struct gpio_callback *c
 {
     freq_down_button_event = 1;  // conditional statement in main() can now do something based on the event detection
                              // we can also use actual system kernel event flags, but this is simpler (for now)
+}
+
+// define timer callback functions
+void heartbeat_timer_handler(struct k_timer *heartbeat_timer){
+    gpio_pin_toggle_dt(&heartbeat_led);
+    LOG_INF("Heartbeat LED toggled.");  // logging module output
+    heartbeat_led_status.illuminated = !heartbeat_led_status.illuminated;
+}
+void heartbeat_timer_stop(struct k_timer *heartbeat_timer){
+    // nothing to do here
+}
+void blink_timer_handler(struct k_timer *blink_timer){
+    // nothing to do here
+}
+void blink_timer_stop(struct k_timer *blink_timer){
+    // nothing to do here
 }
