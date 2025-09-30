@@ -1,12 +1,45 @@
 @startuml
 
-[*] -> example_state
+[*] --> Init
 
-state example_state {
-    example_state_entry -> example_state_run
-    example_state_run : Do Stuff
-    example_state_run -> example_state_exit : Event Trigger
-    example_state_exit : Do Exit Stuff
+state Init {
+    Init_run : Check if interface is ready.
+    Init_run --> Init_exit: Interface Ready
+    Init_exit : Set Action LEDs to 2 Hz
 }
+
+state Blink {
+    Blink_entry : Button valid, assigned ISR/CB, LED outputs.
+    Blink_entry --> Blink_run
+    Blink_run : HeartBeat at 1 Hz, toggle Action LEDs.
+    Blink_run : On freq_up Button Press, increase Action LEDs by 1 Hz.
+    Blink_run : On freq_down Button Press, decrease Action LEDs by 1 Hz.
+    Blink_run : Output: Action LEDs at 1-5 Hz, out of ohase with each other.
+    Blink_run --> Blink_exit
+}
+
+state Error {
+    Error_entry : Error LED solid ON.
+    Error_entry : freq_down Button, freq_up button, sleep button disabled.
+    Error_entry --> Error_run
+    Error_run : Heartbeat LED continue to blink at 1 Hz.
+    Error_run --> Error_exit
+    Error_exit : Action LEDs reset to 2 Hz.
+}
+
+state sleep {
+    sleep_entry : Store current blink frequency for Action LEDs.
+    sleep_entry --> sleep_run
+    sleep_run : Heartbeat LED continue to blink at 1 Hz.
+    sleep_run --> sleep_exit
+}
+
+Init ---> Blink : Successful Init
+Blink ---> Error: freq_up Button Press when at 5 Hz
+Blink ---> Error: freq_down Button Press when at 1 Hz
+Error ---> Blink: Reset Button Press (ISR/CB)
+Blink ---> sleep: sleep Button Press (ISR/CB)
+sleep ---> Blink: sleep Button Press (ISR/CB), freq restored
+sleep ---> Blink: Reset Button Press (ISR/CB), Action LEDs freq reset to 2 Hz
 
 @enduml
