@@ -56,12 +56,11 @@ void blink_timer_handler(struct k_timer *blink_timer);
 void blink_timer_stop(struct k_timer *blink_timer);
 // void blink_timer_work_handler(struct k_work *timer_work);
 
-void heartbeat_thread(void *, void *, void *); // defining thread_fn for heartbeat_thread
-
-K_THREAD_DEFINE(heartbeat_thread_id, 1024, heartbeat_thread, NULL, NULL, NULL, 5, 0, 0);
-
 // K_TIMER_DEFINE(heartbeat_timer, heartbeat_timer_handler, heartbeat_timer_stop);
 K_TIMER_DEFINE(blink_timer, blink_timer_handler, blink_timer_stop);
+
+void heartbeat_thread(void *, void *, void *); // defining thread_fn for heartbeat_thread
+K_THREAD_DEFINE(heartbeat_thread_id, 1024, heartbeat_thread, NULL, NULL, NULL, 5, 0, 0);
 
 // define states for state machine (THESE ARE ONLY PLACEHOLDERS)
 enum states {INIT, BLINK_ENTRY, BLINK_RUN, BLINK_EXIT, SLEEP_ENTRY, SLEEP_RUN, SLEEP_EXIT, ERROR_ENTRY, ERROR_RUN, ERROR_EXIT};
