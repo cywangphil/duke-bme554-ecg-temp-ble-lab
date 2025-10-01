@@ -49,15 +49,18 @@ static struct gpio_callback freq_up_button_cb;  // example; need one per callbac
 static struct gpio_callback freq_down_button_cb;  // example; need one per callback (button)
 
 // define timers
-void heartbeat_timer_handler(struct k_timer *heartbeat_timer);
-void heartbeat_timer_stop(struct k_timer *heartbeat_timer);
+// void heartbeat_timer_handler(struct k_timer *heartbeat_timer);
+// void heartbeat_timer_stop(struct k_timer *heartbeat_timer);
 // void heartbeat_timer_work_handler(struct k_work *timer_work);
 void blink_timer_handler(struct k_timer *blink_timer);
 void blink_timer_stop(struct k_timer *blink_timer);
 // void blink_timer_work_handler(struct k_work *timer_work);
 
-K_TIMER_DEFINE(heartbeat_timer, heartbeat_timer_handler, heartbeat_timer_stop);
+// K_TIMER_DEFINE(heartbeat_timer, heartbeat_timer_handler, heartbeat_timer_stop);
 K_TIMER_DEFINE(blink_timer, blink_timer_handler, blink_timer_stop);
+
+void heartbeat_thread(void *, void *, void *); // defining thread_fn for heartbeat_thread
+K_THREAD_DEFINE(heartbeat_thread_id, 1024, heartbeat_thread, NULL, NULL, NULL, 5, 0, 0);
 
 // define states for state machine (THESE ARE ONLY PLACEHOLDERS)
 enum states {INIT, BLINK_ENTRY, BLINK_RUN, BLINK_EXIT, SLEEP_ENTRY, SLEEP_RUN, SLEEP_EXIT, ERROR_ENTRY, ERROR_RUN, ERROR_EXIT};
@@ -207,7 +210,7 @@ int main(void)
                 gpio_add_callback_dt(&freq_up_button, &freq_up_button_cb);
                 gpio_add_callback_dt(&freq_down_button, &freq_down_button_cb);
                 state = BLINK_RUN;  // transition to the next state
-                k_timer_start(&heartbeat_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS));
+                // k_timer_start(&heartbeat_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS));
                 k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
                 gpio_pin_set_dt(&ivpump_led, 1);  // turn on ivpump LED
                 gpio_pin_set_dt(&buzzer_led, 0);  // turn off buz
@@ -446,14 +449,14 @@ void freq_down_button_callback(const struct device *dev, struct gpio_callback *c
 }
 
 // define timer callback functions
-void heartbeat_timer_handler(struct k_timer *heartbeat_timer){
-    gpio_pin_toggle_dt(&heartbeat_led);
-    LOG_INF("Heartbeat LED toggled.");  // logging module output
-    heartbeat_led_status.illuminated = !heartbeat_led_status.illuminated;
-}
-void heartbeat_timer_stop(struct k_timer *heartbeat_timer){
-    // nothing to do here
-}
+// void heartbeat_timer_handler(struct k_timer *heartbeat_timer){
+//     gpio_pin_toggle_dt(&heartbeat_led);
+//     LOG_INF("Heartbeat LED toggled.");  // logging module output
+//     heartbeat_led_status.illuminated = !heartbeat_led_status.illuminated;
+// }
+// void heartbeat_timer_stop(struct k_timer *heartbeat_timer){
+//     // nothing to do here
+// }
 void blink_timer_handler(struct k_timer *blink_timer){
     gpio_pin_toggle_dt(&ivpump_led);
     LOG_INF("IV Pump LED toggled.");  // logging module output
@@ -467,4 +470,17 @@ void blink_timer_stop(struct k_timer *blink_timer){
     gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED
     gpio_pin_set_dt(&buzzer_led, 0);  // turn off buz
     // nothing to do here
+}
+
+void heartbeat_thread(void *, void *, void *) // defining thread_fn for heartbeat_thread
+{
+    while (1) {
+        gpio_pin_set_dt(&heartbeat_led, 1);  // ON
+        LOG_INF("Heartbeat LED ON.");  // logging module output
+        k_msleep(250);
+        gpio_pin_set_dt(&heartbeat_led, 0);  // OFF
+        LOG_INF("Heartbeat LED OFF.");  // logging module output
+        k_msleep(750);
+        // do something periodically
+    }
 }
