@@ -268,33 +268,33 @@ int main(void)
                 // }                
                 // break;  // break out of the switch statement without evaluating other cases
 
-                if (freq_up_button_event) {
-                    LOG_INF("Freq up button pressed.");  // logging module output
-                    if (freq_now < FREQ_UPPER_LIMIT_HZ) {
-                        freq_now += FREQ_UP_INC_HZ;
-                        LOG_INF("Frequency increased to %d Hz", freq_now);  // logging module output
-                        k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
-                    } else {
-                        condition_to_leave_blink_state = 1;  // just to demonstrate state transition
-                        next_state = ERROR_ENTRY;
-                        LOG_WRN("Frequency at upper limit, cannot increase further.");  // logging module output
-                    }
-                    freq_up_button_event = 0;  // clear the event after taking action
-                }
+                // if (freq_up_button_event) {
+                //     LOG_INF("Freq up button pressed.");  // logging module output
+                //     if (freq_now < FREQ_UPPER_LIMIT_HZ) {
+                //         freq_now += FREQ_UP_INC_HZ;
+                //         LOG_INF("Frequency increased to %d Hz", freq_now);  // logging module output
+                //         k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
+                //     } else {
+                //         condition_to_leave_blink_state = 1;  // just to demonstrate state transition
+                //         next_state = ERROR_ENTRY;
+                //         LOG_WRN("Frequency at upper limit, cannot increase further.");  // logging module output
+                //     }
+                //     freq_up_button_event = 0;  // clear the event after taking action
+                // }
 
-                if (freq_down_button_event) {
-                    LOG_INF("Freq down button pressed.");  // logging module output
-                    if (freq_now > FREQ_LOWER_LIMIT_HZ) {
-                        freq_now -= FREQ_DOWN_INC_HZ;
-                        LOG_INF("Frequency decreased to %d Hz", freq_now);  // logging module output
-                        k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
-                    } else {
-                        condition_to_leave_blink_state = 1;  // just to demonstrate state transition
-                        next_state = ERROR_ENTRY;
-                        LOG_WRN("Frequency at lower limit, cannot decrease further.");  // logging module output
-                    }
-                    freq_down_button_event = 0;  // clear the event after taking action
-                }
+                // if (freq_down_button_event) {
+                //     LOG_INF("Freq down button pressed.");  // logging module output
+                //     if (freq_now > FREQ_LOWER_LIMIT_HZ) {
+                //         freq_now -= FREQ_DOWN_INC_HZ;
+                //         LOG_INF("Frequency decreased to %d Hz", freq_now);  // logging module output
+                //         k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
+                //     } else {
+                //         condition_to_leave_blink_state = 1;  // just to demonstrate state transition
+                //         next_state = ERROR_ENTRY;
+                //         LOG_WRN("Frequency at lower limit, cannot decrease further.");  // logging module output
+                //     }
+                //     freq_down_button_event = 0;  // clear the event after taking action
+                // }
 
                 // if (sleep_button_event) {
                 //     k_event_post(&button_events, SLEEP_BUTTON_PRESS_EVENT); // should I set the BIT back to false?
@@ -519,11 +519,15 @@ void button_events_thread(void *, void *, void *)
         button_events.events = k_event_wait(&button_events, SLEEP_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | FREQ_UP_BUTTON_PRESS_EVENT | FREQ_DOWN_BUTTON_PRESS_EVENT, true, K_FOREVER); // true, K_FOREVER
 
         if (button_events.events &SLEEP_BUTTON_PRESS_EVENT) {
-            LOG_INF("Sleep button pressed.");  // logging module output
-            condition_to_leave_blink_state = 1;  // just to demonstrate state transition
+            
             if (state == BLINK_RUN) {
+                LOG_INF("Sleep button pressed.");  // logging module output
+                condition_to_leave_blink_state = 1;  // just to demonstrate state transition
                 next_state = SLEEP_ENTRY;
             } else if (state == SLEEP_RUN)   {
+                LOG_INF("Sleep button pressed, resume blinking.");  // logging module output
+                LOG_INF("Frequency remains at %d Hz", freq_now);  // logging module output
+                condition_to_leave_blink_state = 1;  // just to demonstrate state transition
                 next_state = BLINK_ENTRY; // if we are in sleep state, go back to blink state
             }
             // k_event_clear(&button_events, SLEEP_BUTTON_PRESS_EVENT);
@@ -534,13 +538,33 @@ void button_events_thread(void *, void *, void *)
             LOG_INF("Reset button pressed, freq reset to 2 hz.");  // logging module output
             // reset_button_event = 0;  // clear the event after taking action
             next_state = BLINK_ENTRY;
-            k_event_clear(&button_events, RESET_BUTTON_PRESS_EVENT);
+            state = ERROR_EXIT; // if we are in sleep state, go back to blink state
+            k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
+            // k_event_clear(&button_events, RESET_BUTTON_PRESS_EVENT);
         }
         if (button_events.events & FREQ_UP_BUTTON_PRESS_EVENT) {
-            freq_up_button_event = 1;
+            LOG_INF("Freq up button pressed.");  // logging module output
+            if (freq_now < FREQ_UPPER_LIMIT_HZ) {
+                freq_now += FREQ_UP_INC_HZ;
+                LOG_INF("Frequency increased to %d Hz", freq_now);  // logging module output
+                k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
+            } else {
+                condition_to_leave_blink_state = 1;  // just to demonstrate state transition
+                next_state = ERROR_ENTRY;
+                LOG_WRN("Frequency at upper limit, cannot increase further.");  // logging module output
+            }
         }
         if (button_events.events & FREQ_DOWN_BUTTON_PRESS_EVENT) {
-            freq_down_button_event = 1;
+            LOG_INF("Freq down button pressed.");  // logging module output
+            if (freq_now > FREQ_LOWER_LIMIT_HZ) {
+                freq_now -= FREQ_DOWN_INC_HZ;
+                LOG_INF("Frequency decreased to %d Hz", freq_now);  // logging module output
+                k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
+            } else {
+                condition_to_leave_blink_state = 1;  // just to demonstrate state transition
+                next_state = ERROR_ENTRY;
+                LOG_WRN("Frequency at lower limit, cannot decrease further.");  // logging module output
+            }
         }
     }
 }
