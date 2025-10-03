@@ -515,31 +515,33 @@ void heartbeat_thread(void *, void *, void *) // defining thread_fn for heartbea
 
 void button_events_thread(void *, void *, void *)
 {
-    button_events.events = k_event_wait(&button_events, SLEEP_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | FREQ_UP_BUTTON_PRESS_EVENT | FREQ_DOWN_BUTTON_PRESS_EVENT, true, K_FOREVER); // true, K_FOREVER
+    while (1) {
+        button_events.events = k_event_wait(&button_events, SLEEP_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | FREQ_UP_BUTTON_PRESS_EVENT | FREQ_DOWN_BUTTON_PRESS_EVENT, true, K_FOREVER); // true, K_FOREVER
 
-    if (button_events.events &SLEEP_BUTTON_PRESS_EVENT) {
-        LOG_INF("Sleep button pressed.");  // logging module output
-        condition_to_leave_blink_state = 1;  // just to demonstrate state transition
-        if (state == BLINK_RUN) {
-            next_state = SLEEP_ENTRY;
-        } else if (state == SLEEP_RUN)   {
-            next_state = BLINK_ENTRY; // if we are in sleep state, go back to blink state
+        if (button_events.events &SLEEP_BUTTON_PRESS_EVENT) {
+            LOG_INF("Sleep button pressed.");  // logging module output
+            condition_to_leave_blink_state = 1;  // just to demonstrate state transition
+            if (state == BLINK_RUN) {
+                next_state = SLEEP_ENTRY;
+            } else if (state == SLEEP_RUN)   {
+                next_state = BLINK_ENTRY; // if we are in sleep state, go back to blink state
+            }
+            // k_event_clear(&button_events, SLEEP_BUTTON_PRESS_EVENT);
+
         }
-        k_event_clear(&button_events, SLEEP_BUTTON_PRESS_EVENT);
-
-    }
-    if (button_events.events & RESET_BUTTON_PRESS_EVENT) {
-        freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
-        LOG_INF("Reset button pressed, freq reset to 2 hz.");  // logging module output
-        // reset_button_event = 0;  // clear the event after taking action
-        next_state = BLINK_ENTRY;
-        k_event_clear(&button_events, RESET_BUTTON_PRESS_EVENT);
-    }
-    if (button_events.events & FREQ_UP_BUTTON_PRESS_EVENT) {
-        freq_up_button_event = 1;
-    }
-    if (button_events.events & FREQ_DOWN_BUTTON_PRESS_EVENT) {
-        freq_down_button_event = 1;
+        if (button_events.events & RESET_BUTTON_PRESS_EVENT) {
+            freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
+            LOG_INF("Reset button pressed, freq reset to 2 hz.");  // logging module output
+            // reset_button_event = 0;  // clear the event after taking action
+            next_state = BLINK_ENTRY;
+            k_event_clear(&button_events, RESET_BUTTON_PRESS_EVENT);
+        }
+        if (button_events.events & FREQ_UP_BUTTON_PRESS_EVENT) {
+            freq_up_button_event = 1;
+        }
+        if (button_events.events & FREQ_DOWN_BUTTON_PRESS_EVENT) {
+            freq_down_button_event = 1;
+        }
     }
 }
 
