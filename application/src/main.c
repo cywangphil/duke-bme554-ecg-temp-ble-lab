@@ -296,24 +296,24 @@ int main(void)
                     freq_down_button_event = 0;  // clear the event after taking action
                 }
 
-                if (sleep_button_event) {
-                    k_event_post(&button_events, SLEEP_BUTTON_PRESS_EVENT); // should I set the BIT back to false?
+                // if (sleep_button_event) {
+                //     k_event_post(&button_events, SLEEP_BUTTON_PRESS_EVENT); // should I set the BIT back to false?
                     // do something based on the event
                     // LOG_INF("Sleep button pressed.");  // logging module output
                     // condition_to_leave_blink_state = 1;  // just to demonstrate state transition
                     // next_state = SLEEP_ENTRY;
                     // sleep_button_event = 0;  // clear the event after taking action
                     // k_event_clear(&button_events, SLEEP_BUTTON_PRESS_EVENT);
-                } // if (SLEEP_BUTTON_PRESS_EVENT)
+                // } // if (SLEEP_BUTTON_PRESS_EVENT)
 
-                if (reset_button_event) {
-                    // do something based on the event
-                    // state = SLEEP_ENTRY;
-                    freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
-                    LOG_INF("Reset button pressed, freq reset to 2 hz.");  // logging module output
-                    reset_button_event = 0;  // clear the event after taking action
-                    next_state = BLINK_ENTRY; // stay in blink state
-                }
+                // if (reset_button_event) {
+                //     // do something based on the event
+                //     // state = SLEEP_ENTRY;
+                //     freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
+                //     LOG_INF("Reset button pressed, freq reset to 2 hz.");  // logging module output
+                //     reset_button_event = 0;  // clear the event after taking action
+                //     next_state = BLINK_ENTRY; // stay in blink state
+                // }
 
                 if (condition_to_leave_blink_state) {
                     state = BLINK_EXIT;  // transition to the next state
@@ -358,24 +358,24 @@ int main(void)
                 //     heartbeat_led_status.toggle_time = current_time;
                 // }
 
-                if (sleep_button_event) {
-                    // do something based on the event
-                    LOG_INF("Sleep button pressed, resume blinking.");  // logging module output
-                    LOG_INF("Frequency remains at %d Hz", freq_now);  // logging module output
-                    condition_to_leave_blink_state = 1;  // just to demonstrate state transition
-                    next_state = BLINK_ENTRY;
-                    sleep_button_event = 0;  // clear the event after taking action
-                }
+                // if (sleep_button_event) {
+                //     // do something based on the event
+                //     LOG_INF("Sleep button pressed, resume blinking.");  // logging module output
+                //     LOG_INF("Frequency remains at %d Hz", freq_now);  // logging module output
+                //     condition_to_leave_blink_state = 1;  // just to demonstrate state transition
+                //     next_state = BLINK_ENTRY;
+                //     sleep_button_event = 0;  // clear the event after taking action
+                // }
 
-                if (reset_button_event) {
-                    // do something based on the event
-                    // state = SLEEP_ENTRY;
-                    freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
-                    LOG_INF("Reset button pressed, freq reset to %d hz.", freq_now);  // logging module output
-                    reset_button_event = 0;  // clear the event after taking action
-                    condition_to_leave_blink_state = 1;  // just to demonstrate state transition
-                    next_state = BLINK_ENTRY; // stay in blink state
-                }
+                // if (reset_button_event) {
+                //     // do something based on the event
+                //     // state = SLEEP_ENTRY;
+                //     freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
+                //     LOG_INF("Reset button pressed, freq reset to %d hz.", freq_now);  // logging module output
+                //     reset_button_event = 0;  // clear the event after taking action
+                //     condition_to_leave_blink_state = 1;  // just to demonstrate state transition
+                //     next_state = BLINK_ENTRY; // stay in blink state
+                // }
                 
                 if (condition_to_leave_blink_state) {
                     state = SLEEP_EXIT;  // transition to the next state
@@ -408,15 +408,15 @@ int main(void)
                 //     heartbeat_led_status.toggle_time = current_time;
                 // }
 
-                if (reset_button_event) {
-                    // do something based on the event
-                    // state = SLEEP_ENTRY;
-                    freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
-                    LOG_INF("Reset button pressed, freq reset to 2 hz.");  // logging module output
-                    reset_button_event = 0;  // clear the event after taking action
-                    state = ERROR_EXIT;
-                    next_state = BLINK_ENTRY; // stay in blink state
-                }
+                // if (reset_button_event) {
+                //     // do something based on the event
+                //     // state = SLEEP_ENTRY;
+                //     freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
+                //     LOG_INF("Reset button pressed, freq reset to 2 hz.");  // logging module output
+                //     reset_button_event = 0;  // clear the event after taking action
+                //     state = ERROR_EXIT;
+                //     next_state = BLINK_ENTRY; // stay in blink state
+                // }
 
                 // do something
                 break;  // break out of the switch statement without evaluating other cases
@@ -515,22 +515,30 @@ void heartbeat_thread(void *, void *, void *) // defining thread_fn for heartbea
 
 void button_events_thread(void *, void *, void *)
 {
-    uint32_t events = k_event_wait(&button_events, SLEEP_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | FREQ_UP_BUTTON_PRESS_EVENT | FREQ_DOWN_BUTTON_PRESS_EVENT, true, K_FOREVER); // true, K_FOREVER
+    button_events.events = k_event_wait(&button_events, SLEEP_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | FREQ_UP_BUTTON_PRESS_EVENT | FREQ_DOWN_BUTTON_PRESS_EVENT, true, K_FOREVER); // true, K_FOREVER
 
-    if (SLEEP_BUTTON_PRESS_EVENT) {
+    if (button_events.events &SLEEP_BUTTON_PRESS_EVENT) {
         LOG_INF("Sleep button pressed.");  // logging module output
         condition_to_leave_blink_state = 1;  // just to demonstrate state transition
-        next_state = SLEEP_ENTRY;
+        if (state == BLINK_RUN) {
+            next_state = SLEEP_ENTRY;
+        } else if (state == SLEEP_RUN)   {
+            next_state = BLINK_ENTRY; // if we are in sleep state, go back to blink state
+        }
         k_event_clear(&button_events, SLEEP_BUTTON_PRESS_EVENT);
 
     }
-    if (events & RESET_BUTTON_PRESS_EVENT) {
-        reset_button_event = 1;
+    if (button_events.events & RESET_BUTTON_PRESS_EVENT) {
+        freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
+        LOG_INF("Reset button pressed, freq reset to 2 hz.");  // logging module output
+        // reset_button_event = 0;  // clear the event after taking action
+        next_state = BLINK_ENTRY;
+        k_event_clear(&button_events, RESET_BUTTON_PRESS_EVENT);
     }
-    if (events & FREQ_UP_BUTTON_PRESS_EVENT) {
+    if (button_events.events & FREQ_UP_BUTTON_PRESS_EVENT) {
         freq_up_button_event = 1;
     }
-    if (events & FREQ_DOWN_BUTTON_PRESS_EVENT) {
+    if (button_events.events & FREQ_DOWN_BUTTON_PRESS_EVENT) {
         freq_down_button_event = 1;
     }
 }
