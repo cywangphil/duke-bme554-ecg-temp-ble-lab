@@ -62,6 +62,27 @@ K_TIMER_DEFINE(blink_timer, blink_timer_handler, blink_timer_stop);
 void heartbeat_thread(void *, void *, void *); // defining thread_fn for heartbeat_thread
 K_THREAD_DEFINE(heartbeat_thread_id, 1024, heartbeat_thread, NULL, NULL, NULL, 5, 0, 0);
 
+// define kernel events
+K_EVENT_DEFINE(button_events);
+
+#define SLEEP_BUTTON_PRESS_EVENT BIT(0)
+#define RESET_BUTTON_PRESS_EVENT BIT(1)
+#define FREQ_UP_BUTTON_PRESS_EVENT BIT(2)
+#define FREQ_DOWN_BUTTON_PRESS_EVENT BIT(3)
+
+void button_events_thread(void *, void *, void *); // defining thread_fn for button_event_thread
+K_THREAD_DEFINE(button_event_thread_id, 1024, button_events_thread, NULL, NULL, NULL, 3, 0, 0);
+
+// void sleep_thread(void *, void *, void *); // defining thread_fn for sleep_thread
+// void reset_thread(void *, void *, void *); // defining thread_fn for reset_thread
+// void freq_up_thread(void *, void *, void *); // defining thread_fn for freq_up_thread
+// void freq_down_thread(void *, void *, void *); // defining thread_fn for freq_down_thread
+// K_THREAD_DEFINE(sleep_thread_id, 1024, sleep_thread, NULL, NULL, NULL, 2, 0, 0);
+// K_THREAD_DEFINE(reset_thread_id, 1024, reset_thread, NULL, NULL, NULL, 1, 0, 0);
+// K_THREAD_DEFINE(freq_up_thread_id, 1024, freq_up_thread, NULL, NULL, NULL, 3, 0, 0);
+// K_THREAD_DEFINE(freq_down_thread_id, 1024, freq_down_thread, NULL, NULL, NULL, 4, 0, 0);
+
+
 // define states for state machine (THESE ARE ONLY PLACEHOLDERS)
 enum states {INIT, BLINK_ENTRY, BLINK_RUN, BLINK_EXIT, SLEEP_ENTRY, SLEEP_RUN, SLEEP_EXIT, ERROR_ENTRY, ERROR_RUN, ERROR_EXIT};
 int state = INIT; // initial state
@@ -276,12 +297,14 @@ int main(void)
                 }
 
                 if (sleep_button_event) {
+                    k_event_post(&button_events, SLEEP_BUTTON_PRESS_EVENT); // should I set the BIT back to false?
                     // do something based on the event
-                    LOG_INF("Sleep button pressed.");  // logging module output
-                    condition_to_leave_blink_state = 1;  // just to demonstrate state transition
-                    next_state = SLEEP_ENTRY;
-                    sleep_button_event = 0;  // clear the event after taking action
-                }
+                    // LOG_INF("Sleep button pressed.");  // logging module output
+                    // condition_to_leave_blink_state = 1;  // just to demonstrate state transition
+                    // next_state = SLEEP_ENTRY;
+                    // sleep_button_event = 0;  // clear the event after taking action
+                    // k_event_clear(&button_events, SLEEP_BUTTON_PRESS_EVENT);
+                } // if (SLEEP_BUTTON_PRESS_EVENT)
 
                 if (reset_button_event) {
                     // do something based on the event
@@ -426,25 +449,30 @@ int main(void)
 // define callback functions
 void sleep_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
 {
-    sleep_button_event = 1;  // conditional statement in main() can now do something based on the event detection
+    k_event_post(&button_events, SLEEP_BUTTON_PRESS_EVENT); 
+    // sleep_button_event = 1;  // conditional statement in main() can now do something based on the event detection
                              // we can also use actual system kernel event flags, but this is simpler (for now)
+    // k_event_clear(&button_events, SLEEP_BUTTON_PRESS_EVENT);
 }
 
 void reset_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
 {
-    reset_button_event = 1;  // conditional statement in main() can now do something based on the event detection
+    k_event_post(&button_events, RESET_BUTTON_PRESS_EVENT); 
+    // reset_button_event = 1;  // conditional statement in main() can now do something based on the event detection
                              // we can also use actual system kernel event flags, but this is simpler (for now)
 }
 
 void freq_up_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
 {
-    freq_up_button_event = 1;  // conditional statement in main() can now do something based on the event detection
+    k_event_post(&button_events, FREQ_UP_BUTTON_PRESS_EVENT);
+    // freq_up_button_event = 1;  // conditional statement in main() can now do something based on the event detection
                              // we can also use actual system kernel event flags, but this is simpler (for now)
 }
 
 void freq_down_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
 {
-    freq_down_button_event = 1;  // conditional statement in main() can now do something based on the event detection
+    k_event_post(&button_events, FREQ_DOWN_BUTTON_PRESS_EVENT);
+    // freq_down_button_event = 1;  // conditional statement in main() can now do something based on the event detection
                              // we can also use actual system kernel event flags, but this is simpler (for now)
 }
 
@@ -484,3 +512,33 @@ void heartbeat_thread(void *, void *, void *) // defining thread_fn for heartbea
         // do something periodically
     }
 }
+
+void button_events_thread(void *, void *, void *)
+{
+    uint32_t events = k_event_wait(&button_events, SLEEP_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | FREQ_UP_BUTTON_PRESS_EVENT | FREQ_DOWN_BUTTON_PRESS_EVENT, true, K_FOREVER); // true, K_FOREVER
+
+    if (SLEEP_BUTTON_PRESS_EVENT) {
+        LOG_INF("Sleep button pressed.");  // logging module output
+        condition_to_leave_blink_state = 1;  // just to demonstrate state transition
+        next_state = SLEEP_ENTRY;
+        k_event_clear(&button_events, SLEEP_BUTTON_PRESS_EVENT);
+
+    }
+    if (events & RESET_BUTTON_PRESS_EVENT) {
+        reset_button_event = 1;
+    }
+    if (events & FREQ_UP_BUTTON_PRESS_EVENT) {
+        freq_up_button_event = 1;
+    }
+    if (events & FREQ_DOWN_BUTTON_PRESS_EVENT) {
+        freq_down_button_event = 1;
+    }
+}
+
+// void sleep_thread(void *, void *, void *) // defining thread_fn for sleep_thread
+// {
+//     while (button_events(SLEEP_BUTTON_PRESS_EVENT)) {
+//         // do something periodically
+        
+//     }
+// }
