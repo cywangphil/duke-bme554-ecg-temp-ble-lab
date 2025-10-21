@@ -82,10 +82,23 @@ K_THREAD_DEFINE(button_event_thread_id, 1024, button_events_thread, NULL, NULL, 
 // K_THREAD_DEFINE(freq_up_thread_id, 1024, freq_up_thread, NULL, NULL, NULL, 3, 0, 0);
 // K_THREAD_DEFINE(freq_down_thread_id, 1024, freq_down_thread, NULL, NULL, NULL, 4, 0, 0);
 
+/* Forward declaration of state table */
+static const struct smf_state states[];
+
+/* List of states */
+enum states { INIT, S0, S1 };
+
+/* User defined object */
+struct s_object {
+        /* This must be first */
+        struct smf_ctx ctx;
+
+        /* Other state specific data add here */
+} s_obj;
 
 // define states for state machine (THESE ARE ONLY PLACEHOLDERS)
-enum states {INIT, BLINK_ENTRY, BLINK_RUN, BLINK_EXIT, SLEEP_ENTRY, SLEEP_RUN, SLEEP_EXIT, ERROR_ENTRY, ERROR_RUN, ERROR_EXIT};
-int state = INIT; // initial state
+// enum states {INIT, BLINK_ENTRY, BLINK_RUN, BLINK_EXIT, SLEEP_ENTRY, SLEEP_RUN, SLEEP_EXIT, ERROR_ENTRY, ERROR_RUN, ERROR_EXIT};
+// int state = INIT; // initial state
 
 struct led {
     int64_t toggle_time;  // int64_t b/c time functions in Zephyr use this type
@@ -114,7 +127,7 @@ struct led buzzer_led_status = {
 
 // placeholder variables
 int condition_to_leave_blink_state = 0;
-int next_state = SLEEP_ENTRY;
+// int next_state = SLEEP_ENTRY;
 int freq_now = LED_BLINK_FREQ_HZ;
 
 
