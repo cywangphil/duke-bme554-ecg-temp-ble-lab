@@ -70,8 +70,8 @@ K_EVENT_DEFINE(button_events);
 #define FREQ_UP_BUTTON_PRESS_EVENT BIT(2)
 #define FREQ_DOWN_BUTTON_PRESS_EVENT BIT(3)
 
-void button_events_thread(void *, void *, void *); // defining thread_fn for button_event_thread
-K_THREAD_DEFINE(button_event_thread_id, 1024, button_events_thread, NULL, NULL, NULL, 3, 0, 0);
+// void button_events_thread(void *, void *, void *); // defining thread_fn for button_event_thread
+// K_THREAD_DEFINE(button_event_thread_id, 1024, button_events_thread, NULL, NULL, NULL, 3, 0, 0);
 
 // void sleep_thread(void *, void *, void *); // defining thread_fn for sleep_thread
 // void reset_thread(void *, void *, void *); // defining thread_fn for reset_thread
@@ -239,20 +239,21 @@ static void blink_run(void *o)
     // ivpump_led_status.illuminated = false;
 
     // buzzer_led_status.illuminated = true;
+    uint32_t events = k_event_wait(&button_events, SLEEP_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | FREQ_UP_BUTTON_PRESS_EVENT | FREQ_DOWN_BUTTON_PRESS_EVENT, true, K_FOREVER);
 
-    if (button_events.events & SLEEP_BUTTON_PRESS_EVENT) {
+    if (events & SLEEP_BUTTON_PRESS_EVENT) {
         LOG_INF("Sleep button pressed.");  // logging module output
         smf_set_state(SMF_CTX(&s_obj), &states[SLEEP]);
     }
 
-    if (button_events.events & RESET_BUTTON_PRESS_EVENT) {
+    if (events & RESET_BUTTON_PRESS_EVENT) {
         freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
         LOG_INF("Reset button pressed, freq reset to 2 hz.");  // logging module output
         smf_set_state(SMF_CTX(&s_obj), &states[BLINK]);
         k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
     }
 
-    if (button_events.events & FREQ_UP_BUTTON_PRESS_EVENT) {
+    if (events & FREQ_UP_BUTTON_PRESS_EVENT) {
         LOG_INF("Freq up button pressed.");  // logging module output
         if (freq_now < FREQ_UPPER_LIMIT_HZ) {
             freq_now += FREQ_UP_INC_HZ;
@@ -264,7 +265,7 @@ static void blink_run(void *o)
         }
     }
 
-    if (button_events.events & FREQ_DOWN_BUTTON_PRESS_EVENT) {
+    if (events & FREQ_DOWN_BUTTON_PRESS_EVENT) {
         LOG_INF("Freq down button pressed.");  // logging module output
         if (freq_now > FREQ_LOWER_LIMIT_HZ) {
             freq_now -= FREQ_DOWN_INC_HZ;
@@ -302,13 +303,15 @@ static void sleep_entry(void *o)
 
 static void sleep_run(void *o)
 {
-    if (button_events.events &SLEEP_BUTTON_PRESS_EVENT) {
+    uint32_t events = k_event_wait(&button_events, SLEEP_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | FREQ_UP_BUTTON_PRESS_EVENT | FREQ_DOWN_BUTTON_PRESS_EVENT, true, K_FOREVER);
+
+    if (events &SLEEP_BUTTON_PRESS_EVENT) {
         LOG_INF("Sleep button pressed, resume blinking.");  // logging module output
         LOG_INF("Frequency remains at %d Hz", freq_now);  // logging module output
         smf_set_state(SMF_CTX(&s_obj), &states[BLINK]);
     }
 
-    if (button_events.events & RESET_BUTTON_PRESS_EVENT) {
+    if (events & RESET_BUTTON_PRESS_EVENT) {
         freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
         LOG_INF("Reset button pressed, freq reset to 2 hz.");  // logging module output
         smf_set_state(SMF_CTX(&s_obj), &states[BLINK]);
@@ -334,7 +337,9 @@ static void error_entry(void *o)
 
 static void error_run(void *o)
 {
-    if (button_events.events & RESET_BUTTON_PRESS_EVENT) {
+    uint32_t events = k_event_wait(&button_events, SLEEP_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | FREQ_UP_BUTTON_PRESS_EVENT | FREQ_DOWN_BUTTON_PRESS_EVENT, true, K_FOREVER);
+ 
+    if (events & RESET_BUTTON_PRESS_EVENT) {
         freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
         LOG_INF("Reset button pressed, freq reset to 2 hz.");  // logging module output
         smf_set_state(SMF_CTX(&s_obj), &states[BLINK]);
@@ -386,7 +391,7 @@ int main(void)
 void sleep_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
 {
     k_event_post(&button_events, SLEEP_BUTTON_PRESS_EVENT);
-    // LOG_INF("Sleep button pressed.");  // logging module output 
+    LOG_INF("Sleep button pressed.?!");  // logging module output 
     // sleep_button_event = 1;  // conditional statement in main() can now do something based on the event detection
                              // we can also use actual system kernel event flags, but this is simpler (for now)
     // k_event_clear(&button_events, SLEEP_BUTTON_PRESS_EVENT);
@@ -413,15 +418,7 @@ void freq_down_button_callback(const struct device *dev, struct gpio_callback *c
                              // we can also use actual system kernel event flags, but this is simpler (for now)
 }
 
-// define timer callback functions
-// void heartbeat_timer_handler(struct k_timer *heartbeat_timer){
-//     gpio_pin_toggle_dt(&heartbeat_led);
-//     LOG_INF("Heartbeat LED toggled.");  // logging module output
-//     heartbeat_led_status.illuminated = !heartbeat_led_status.illuminated;
-// }
-// void heartbeat_timer_stop(struct k_timer *heartbeat_timer){
-//     // nothing to do here
-// }
+
 void blink_timer_handler(struct k_timer *blink_timer){
     gpio_pin_toggle_dt(&ivpump_led);
     LOG_INF("IV Pump LED toggled.");  // logging module output
@@ -450,66 +447,9 @@ void heartbeat_thread(void *, void *, void *) // defining thread_fn for heartbea
     }
 }
 
-void button_events_thread(void *, void *, void *)
-{
-    while (1) {
-        button_events.events = k_event_wait(&button_events, SLEEP_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | FREQ_UP_BUTTON_PRESS_EVENT | FREQ_DOWN_BUTTON_PRESS_EVENT, true, K_FOREVER); // true, K_FOREVER
-
-        // if (button_events.events &SLEEP_BUTTON_PRESS_EVENT) {
-            
-        //     if (state == BLINK_RUN) {
-        //         LOG_INF("Sleep button pressed.");  // logging module output
-        //         condition_to_leave_blink_state = 1;  // just to demonstrate state transition
-        //         next_state = SLEEP_ENTRY;
-        //     } else if (state == SLEEP_RUN)   {
-        //         LOG_INF("Sleep button pressed, resume blinking.");  // logging module output
-        //         LOG_INF("Frequency remains at %d Hz", freq_now);  // logging module output
-        //         condition_to_leave_blink_state = 1;  // just to demonstrate state transition
-        //         next_state = BLINK_ENTRY; // if we are in sleep state, go back to blink state
-        //     }
-        //     // k_event_clear(&button_events, SLEEP_BUTTON_PRESS_EVENT);
-
-        // }
-        // if (button_events.events & RESET_BUTTON_PRESS_EVENT) {
-        //     freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
-        //     LOG_INF("Reset button pressed, freq reset to 2 hz.");  // logging module output
-        //     // reset_button_event = 0;  // clear the event after taking action
-        //     next_state = BLINK_ENTRY;
-        //     state = ERROR_EXIT; // if we are in sleep state, go back to blink state
-        //     k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
-        //     // k_event_clear(&button_events, RESET_BUTTON_PRESS_EVENT);
-        // }
-        // if (button_events.events & FREQ_UP_BUTTON_PRESS_EVENT) {
-        //     LOG_INF("Freq up button pressed.");  // logging module output
-        //     if (freq_now < FREQ_UPPER_LIMIT_HZ) {
-        //         freq_now += FREQ_UP_INC_HZ;
-        //         LOG_INF("Frequency increased to %d Hz", freq_now);  // logging module output
-        //         k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
-        //     } else {
-        //         condition_to_leave_blink_state = 1;  // just to demonstrate state transition
-        //         next_state = ERROR_ENTRY;
-        //         LOG_WRN("Frequency at upper limit, cannot increase further.");  // logging module output
-        //     }
-        // }
-        // if (button_events.events & FREQ_DOWN_BUTTON_PRESS_EVENT) {
-        //     LOG_INF("Freq down button pressed.");  // logging module output
-        //     if (freq_now > FREQ_LOWER_LIMIT_HZ) {
-        //         freq_now -= FREQ_DOWN_INC_HZ;
-        //         LOG_INF("Frequency decreased to %d Hz", freq_now);  // logging module output
-        //         k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
-        //     } else {
-        //         condition_to_leave_blink_state = 1;  // just to demonstrate state transition
-        //         next_state = ERROR_ENTRY;
-        //         LOG_WRN("Frequency at lower limit, cannot decrease further.");  // logging module output
-        //     }
-        // }
-    }
-}
-
-// void sleep_thread(void *, void *, void *) // defining thread_fn for sleep_thread
+// void button_events_thread(void *, void *, void *)
 // {
-//     while (button_events(SLEEP_BUTTON_PRESS_EVENT)) {
-//         // do something periodically
-        
+//     while (1) {
+//         button_events.events = k_event_wait(&button_events, SLEEP_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | FREQ_UP_BUTTON_PRESS_EVENT | FREQ_DOWN_BUTTON_PRESS_EVENT, true, K_FOREVER); // true, K_FOREVER
 //     }
 // }
