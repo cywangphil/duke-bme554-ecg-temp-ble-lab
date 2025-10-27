@@ -6,10 +6,12 @@
         buzzer = &led2;      // this corresponds to LED3 on the board
         error = &led3;       // this corresponds to LED4 on the board
 
-        sleepbutton = &button0;  // this corresponds to SW1 on the board
-        frequpbutton = &button1; // this corresponds to SW2 on the board
-        freqdownbutton = &button2; // this corresponds to SW3 on the board
+        adcmeasurebutton = &button0;  // this corresponds to SW1 on the board
+        // frequpbutton = &button1; // this corresponds to SW2 on the board
+        // freqdownbutton = &button2; // this corresponds to SW3 on the board
         resetbutton = &button3;
+
+        vadc = &vadc;
 	};
 };
 
@@ -17,9 +19,6 @@
 / {
         zephyr,user {
             io-channels = <&adc 0>; // need to "activate" these channels for IO usage
-        };
-        aliases {
-            vadc = &vadc;
         };
     };
 
@@ -31,10 +30,11 @@
         vadc: channel@0 {
             reg = <0>;  // channel number
             zephyr,reference = "ADC_REF_INTERNAL";  // voltage ref for SA (0.6 V)
+        //     zephyr,vref-mv = <750>;
             zephyr,gain = "ADC_GAIN_1_5"; // gain factor to scale ref voltage (1/gain)
             zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
             zephyr,input-positive = <NRF_SAADC_AIN0>; // P0.02
-            zephyr,resolution = <12>;  // bit depth
+            zephyr,resolution = <12>;  // bit depth, we ctrl that
         };
         status = "okay"; // enable the ADC
     };
