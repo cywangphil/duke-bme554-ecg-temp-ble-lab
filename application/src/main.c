@@ -16,6 +16,7 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_DBG);
 #define LED_BLINK_FREQ_HZ 2 // 2 Hz = 250 ms interval --> 500/FREQ
 #define FREQ_UP_INC_HZ 1
 #define FREQ_DOWN_INC_HZ 1
+#define BLINK_TIME_SINGLE_SAMPLE_MS 5000
 
 /* Define some macros to use some Zephyr macros to help read the DT
 configuration based on the ADC channel alias */
@@ -59,10 +60,17 @@ static struct gpio_callback reset_button_cb;  // example; need one per callback 
 // void heartbeat_timer_work_handler(struct k_work *timer_work);
 void blink_timer_handler(struct k_timer *blink_timer);
 void blink_timer_stop(struct k_timer *blink_timer);
+
+void five_S_timer_handler(struct k_timer *five_S_timer);
+void single_sample_ten_timer_handler(struct k_timer *timer_work);
+void single_sample_ninety_timer_handler(struct k_timer *timer_work);
 // void blink_timer_work_handler(struct k_work *timer_work);
 
 // K_TIMER_DEFINE(heartbeat_timer, heartbeat_timer_handler, heartbeat_timer_stop);
 K_TIMER_DEFINE(blink_timer, blink_timer_handler, blink_timer_stop);
+K_TIMER_DEFINE(five_S_timer, five_S_timer_handler, NULL);
+K_TIMER_DEFINE(single_sample_ten_timer, single_sample_ten_timer_handler, NULL);
+K_TIMER_DEFINE(single_sample_ninety_timer, single_sample_ninety_timer_handler, NULL);
 
 void heartbeat_thread(void *, void *, void *); // defining thread_fn for heartbeat_thread
 K_THREAD_DEFINE(heartbeat_thread_id, 1024, heartbeat_thread, NULL, NULL, NULL, 5, 0, 0);
@@ -93,6 +101,10 @@ struct s_object {
 // int condition_to_leave_blink_state = 0;
 // int next_state = SLEEP_ENTRY;
 int freq_now = LED_BLINK_FREQ_HZ;
+int64_t off_start_time;
+int64_t on_start_time;
+int32_t on_period_ms;
+int32_t off_period_ms;
 
 static void init_run(void *o)
 {
@@ -216,6 +228,7 @@ static void idle_run(void *o)
 
 static void ADC_measure_entry(void *o)
 {
+    gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED to indicate ADC measurement state
     gpio_remove_callback_dt(&ADC_measure_button, &ADC_measure_button_cb); // disable ADC read button to avoid multiple presses during ADC read
 }
 
@@ -250,6 +263,18 @@ static void ADC_measure_run(void *o)
     } else {
         LOG_INF("ADC Value (mV): %d", val_mv);
     }
+
+    int32_t blink_rate_hz = val_mv*4/3000 + 1; // map 0-3000 mV to 1-5 Hz
+    int32_t blink_interval_ms = 1000/blink_rate_hz; // calculate interval time in ms
+    on_period_ms = blink_interval_ms*0.1;
+    off_period_ms = blink_interval_ms*0.9;
+
+    k_timer_start(&single_sample_ninety_timer, K_MSEC(off_period_ms), K_MSEC(on_period_ms + off_period_ms));
+    off_start_time = k_uptime_get();  // get the current time in milliseconds
+    k_timer_start(&five_S_timer, K_MSEC(BLINK_TIME_SINGLE_SAMPLE_MS), K_NO_WAIT);
+
+    smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+
 }
 
 static void ADC_measure_exit(void *o)
@@ -336,19 +361,41 @@ void reset_button_callback(const struct device *dev, struct gpio_callback *cb, u
 }
 
 
-void blink_timer_handler(struct k_timer *blink_timer){
-    gpio_pin_toggle_dt(&ivpump_led);
-    LOG_INF("IV Pump LED toggled.");  // logging module output
-    gpio_pin_toggle_dt(&buzzer_led);
-    LOG_INF("Buzzer LED toggled.");  // logging module output
-    // ivpump_led_status.illuminated = !ivpump_led_status.illuminated;
-    // buzzer_led_status.illuminated = !buzzer_led_status.illuminated;
-    // nothing to do here
-}
-void blink_timer_stop(struct k_timer *blink_timer){
+// void blink_timer_handler(struct k_timer *blink_timer){
+//     gpio_pin_toggle_dt(&ivpump_led);
+//     LOG_INF("IV Pump LED toggled.");  // logging module output
+//     gpio_pin_toggle_dt(&buzzer_led);
+//     LOG_INF("Buzzer LED toggled.");  // logging module output
+//     // ivpump_led_status.illuminated = !ivpump_led_status.illuminated;
+//     // buzzer_led_status.illuminated = !buzzer_led_status.illuminated;
+//     // nothing to do here
+// }
+// void blink_timer_stop(struct k_timer *blink_timer){
+//     gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED
+//     gpio_pin_set_dt(&buzzer_led, 0);  // turn off buz
+//     // nothing to do here
+// }
+
+void five_S_timer_handler(struct k_timer *five_S_timer){
+    k_timer_stop(&single_sample_ninety_timer); // stop the single sample timer
+    k_timer_stop(&single_sample_ten_timer); // stop the single sample timer
     gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED
-    gpio_pin_set_dt(&buzzer_led, 0);  // turn off buz
-    // nothing to do here
+    LOG_INF("Five second timer expired, stopping single sample blinking.");  // logging module output
+}
+
+void single_sample_ninety_timer_handler(struct k_timer *timer_work){
+    gpio_pin_toggle_dt(&ivpump_led);  // OFF
+    LOG_INF("Blink LED off for %d ms", k_uptime_get() - off_start_time);  // logging module output
+    k_timer_start(&single_sample_ten_timer, K_MSEC(on_period_ms), K_MSEC(on_period_ms + off_period_ms));
+    on_start_time = k_uptime_get();  // get the current time in milliseconds
+
+}
+
+void single_sample_ten_timer_handler(struct k_timer *timer_work){
+    gpio_pin_toggle_dt(&ivpump_led);  // ON
+    LOG_INF("Blink LED on for %d ms", k_uptime_get() - on_start_time);  // logging module output
+    k_timer_start(&single_sample_ninety_timer, K_MSEC(off_period_ms), K_MSEC(on_period_ms + off_period_ms));
+    off_start_time = k_uptime_get();  // get the current time in milliseconds
 }
 
 void heartbeat_thread(void *, void *, void *) // defining thread_fn for heartbeat_thread
