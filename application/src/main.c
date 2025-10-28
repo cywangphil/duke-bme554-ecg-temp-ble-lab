@@ -58,8 +58,8 @@ static struct gpio_callback reset_button_cb;  // example; need one per callback 
 // void heartbeat_timer_handler(struct k_timer *heartbeat_timer);
 // void heartbeat_timer_stop(struct k_timer *heartbeat_timer);
 // void heartbeat_timer_work_handler(struct k_work *timer_work);
-void blink_timer_handler(struct k_timer *blink_timer);
-void blink_timer_stop(struct k_timer *blink_timer);
+// void blink_timer_handler(struct k_timer *blink_timer);
+// void blink_timer_stop(struct k_timer *blink_timer);
 
 void five_S_timer_handler(struct k_timer *five_S_timer);
 void single_sample_ten_timer_handler(struct k_timer *timer_work);
@@ -67,7 +67,7 @@ void single_sample_ninety_timer_handler(struct k_timer *timer_work);
 // void blink_timer_work_handler(struct k_work *timer_work);
 
 // K_TIMER_DEFINE(heartbeat_timer, heartbeat_timer_handler, heartbeat_timer_stop);
-K_TIMER_DEFINE(blink_timer, blink_timer_handler, blink_timer_stop);
+// K_TIMER_DEFINE(blink_timer, blink_timer_handler, blink_timer_stop);
 K_TIMER_DEFINE(five_S_timer, five_S_timer_handler, NULL);
 K_TIMER_DEFINE(single_sample_ten_timer, single_sample_ten_timer_handler, NULL);
 K_TIMER_DEFINE(single_sample_ninety_timer, single_sample_ninety_timer_handler, NULL);
@@ -159,7 +159,7 @@ static void init_run(void *o)
         smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
         return; // err;
     }
-    err = gpio_pin_configure_dt(&ivpump_led, GPIO_OUTPUT_ACTIVE);
+    err = gpio_pin_configure_dt(&ivpump_led, GPIO_OUTPUT_INACTIVE);
     if (err < 0) {
         LOG_ERR("Cannot configure ivpump LED.");
         smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
@@ -295,10 +295,10 @@ static void error_run(void *o)
     uint32_t events = k_event_wait(&button_events, ADC_MEASURE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | FREQ_UP_BUTTON_PRESS_EVENT | FREQ_DOWN_BUTTON_PRESS_EVENT, true, K_FOREVER);
  
     if (events & RESET_BUTTON_PRESS_EVENT) {
-        freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
-        LOG_INF("Reset button pressed, freq reset to 2 hz.");  // logging module output
-        smf_set_state(SMF_CTX(&s_obj), &states[ADC]);
-        k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
+        // freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
+        // LOG_INF("Reset button pressed, freq reset to 2 hz.");  // logging module output
+        smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+        // k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
     }
 }
 
@@ -328,7 +328,7 @@ int main(void)
         // run the state machine in this indefinite loop
         
         
-        int64_t current_time = k_uptime_get();  // get the current time in milliseconds
+        // int64_t current_time = k_uptime_get();  // get the current time in milliseconds
         // int64_t state_entry_time = 0;  // time at which we entered the current state
 
         int ret;
@@ -385,7 +385,7 @@ void five_S_timer_handler(struct k_timer *five_S_timer){
 
 void single_sample_ninety_timer_handler(struct k_timer *timer_work){
     gpio_pin_toggle_dt(&ivpump_led);  // OFF
-    LOG_INF("Blink LED off for %d ms", k_uptime_get() - off_start_time);  // logging module output
+    LOG_INF("Blink LED off for %lld ms", k_uptime_get() - off_start_time);  // logging module output
     k_timer_start(&single_sample_ten_timer, K_MSEC(on_period_ms), K_MSEC(on_period_ms + off_period_ms));
     on_start_time = k_uptime_get();  // get the current time in milliseconds
 
@@ -393,7 +393,7 @@ void single_sample_ninety_timer_handler(struct k_timer *timer_work){
 
 void single_sample_ten_timer_handler(struct k_timer *timer_work){
     gpio_pin_toggle_dt(&ivpump_led);  // ON
-    LOG_INF("Blink LED on for %d ms", k_uptime_get() - on_start_time);  // logging module output
+    LOG_INF("Blink LED on for %lld ms", k_uptime_get() - on_start_time);  // logging module output
     k_timer_start(&single_sample_ninety_timer, K_MSEC(off_period_ms), K_MSEC(on_period_ms + off_period_ms));
     off_start_time = k_uptime_get();  // get the current time in milliseconds
 }
