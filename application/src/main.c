@@ -105,6 +105,8 @@ int64_t off_start_time;
 int64_t on_start_time;
 int32_t on_period_ms;
 int32_t off_period_ms;
+int64_t five_S_period_start_time;
+// int64_t five_S_period_stop_time;
 
 static void init_run(void *o)
 {
@@ -272,6 +274,7 @@ static void ADC_measure_run(void *o)
     k_timer_start(&single_sample_ninety_timer, K_MSEC(off_period_ms), K_NO_WAIT);
     off_start_time = k_uptime_get();  // get the current time in milliseconds
     k_timer_start(&five_S_timer, K_MSEC(BLINK_TIME_SINGLE_SAMPLE_MS), K_NO_WAIT);
+    five_S_period_start_time = k_uptime_get();  // get the current time in milliseconds
 
     smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
 
@@ -380,7 +383,8 @@ void five_S_timer_handler(struct k_timer *five_S_timer){
     k_timer_stop(&single_sample_ninety_timer); // stop the single sample timer
     k_timer_stop(&single_sample_ten_timer); // stop the single sample timer
     gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED
-    LOG_INF("Five second timer expired, stopping single sample blinking.");  // logging module output
+    // five_S_period_stop_time = k_uptime_get();  // get the current time in milliseconds
+    LOG_INF("Five second timer expired, run time = %lld ms.", k_uptime_get() - five_S_period_start_time);  // logging module output
 }
 
 void single_sample_ninety_timer_handler(struct k_timer *timer_work){
@@ -402,10 +406,10 @@ void heartbeat_thread(void *, void *, void *) // defining thread_fn for heartbea
 {
     while (1) {
         gpio_pin_set_dt(&heartbeat_led, 1);  // ON
-        LOG_INF("Heartbeat LED ON.");  // logging module output
+        // LOG_INF("Heartbeat LED ON.");  // logging module output
         k_msleep(250);
         gpio_pin_set_dt(&heartbeat_led, 0);  // OFF
-        LOG_INF("Heartbeat LED OFF.");  // logging module output
+        // LOG_INF("Heartbeat LED OFF.");  // logging module output
         k_msleep(750);
         // do something periodically
     }
