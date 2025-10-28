@@ -264,12 +264,12 @@ static void ADC_measure_run(void *o)
         LOG_INF("ADC Value (mV): %d", val_mv);
     }
 
-    int32_t blink_rate_hz = val_mv*4/3000 + 1; // map 0-3000 mV to 1-5 Hz
-    int32_t blink_interval_ms = 1000/blink_rate_hz; // calculate interval time in ms
+    float blink_rate_hz = ((float)val_mv*4/3000) + 1; // map 0-3000 mV to 1-5 Hz
+    float blink_interval_ms = 1000/(float)blink_rate_hz; // calculate interval time in ms
     on_period_ms = blink_interval_ms*0.1;
     off_period_ms = blink_interval_ms*0.9;
 
-    k_timer_start(&single_sample_ninety_timer, K_MSEC(off_period_ms), K_MSEC(on_period_ms + off_period_ms));
+    k_timer_start(&single_sample_ninety_timer, K_MSEC(off_period_ms), K_NO_WAIT);
     off_start_time = k_uptime_get();  // get the current time in milliseconds
     k_timer_start(&five_S_timer, K_MSEC(BLINK_TIME_SINGLE_SAMPLE_MS), K_NO_WAIT);
 
@@ -386,7 +386,7 @@ void five_S_timer_handler(struct k_timer *five_S_timer){
 void single_sample_ninety_timer_handler(struct k_timer *timer_work){
     gpio_pin_toggle_dt(&ivpump_led);  // OFF
     LOG_INF("Blink LED off for %lld ms", k_uptime_get() - off_start_time);  // logging module output
-    k_timer_start(&single_sample_ten_timer, K_MSEC(on_period_ms), K_MSEC(on_period_ms + off_period_ms));
+    k_timer_start(&single_sample_ten_timer, K_MSEC(on_period_ms), K_NO_WAIT);
     on_start_time = k_uptime_get();  // get the current time in milliseconds
 
 }
@@ -394,7 +394,7 @@ void single_sample_ninety_timer_handler(struct k_timer *timer_work){
 void single_sample_ten_timer_handler(struct k_timer *timer_work){
     gpio_pin_toggle_dt(&ivpump_led);  // ON
     LOG_INF("Blink LED on for %lld ms", k_uptime_get() - on_start_time);  // logging module output
-    k_timer_start(&single_sample_ninety_timer, K_MSEC(off_period_ms), K_MSEC(on_period_ms + off_period_ms));
+    k_timer_start(&single_sample_ninety_timer, K_MSEC(off_period_ms), K_NO_WAIT);
     off_start_time = k_uptime_get();  // get the current time in milliseconds
 }
 
