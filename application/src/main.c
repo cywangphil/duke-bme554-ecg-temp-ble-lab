@@ -34,7 +34,7 @@ static const struct adc_dt_spec adc_vadc = ADC_DT_SPEC_GET_BY_ALIAS(vadc);
 
 const struct gpio_dt_spec ADC_measure_button = GPIO_DT_SPEC_GET(DT_ALIAS(adcmeasurebutton), gpios);
 const struct gpio_dt_spec reset_button = GPIO_DT_SPEC_GET(DT_ALIAS(resetbutton), gpios);
-// const struct gpio_dt_spec freq_up_button = GPIO_DT_SPEC_GET(DT_ALIAS(frequpbutton), gpios);
+const struct gpio_dt_spec diff_ADC_button = GPIO_DT_SPEC_GET(DT_ALIAS(diffadcbutton), gpios);
 // const struct gpio_dt_spec freq_down_button = GPIO_DT_SPEC_GET(DT_ALIAS(freqdownbutton), gpios);
 
 const struct gpio_dt_spec heartbeat_led = GPIO_DT_SPEC_GET(DT_ALIAS(heartbeat), gpios);
@@ -45,13 +45,13 @@ const struct gpio_dt_spec error_led = GPIO_DT_SPEC_GET(DT_ALIAS(error), gpios);
 // define callback functions
 void ADC_measure_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
 void reset_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
-// void freq_up_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
+void diff_ADC_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
 // void freq_down_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
 
 // initialize GPIO Callback Structs
 static struct gpio_callback ADC_measure_button_cb;  // example; need one per callback (button)  
 static struct gpio_callback reset_button_cb;  // example; need one per callback (button)
-// static struct gpio_callback freq_up_button_cb;  // example; need one per callback (button)  
+static struct gpio_callback diff_ADC_button_cb;  // example; need one per callback (button)  
 // static struct gpio_callback freq_down_button_cb;  // example; need one per callback (button)
 
 // define timers
@@ -80,7 +80,7 @@ K_EVENT_DEFINE(button_events);
 
 #define ADC_MEASURE_BUTTON_PRESS_EVENT BIT(0)
 #define RESET_BUTTON_PRESS_EVENT BIT(1)
-#define FREQ_UP_BUTTON_PRESS_EVENT BIT(2)
+#define DIFF_ADC_BUTTON_PRESS_EVENT BIT(2)
 #define FREQ_DOWN_BUTTON_PRESS_EVENT BIT(3)
 
 /* Forward declaration of state table */
@@ -144,11 +144,11 @@ static void init_run(void *o)
         smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
         return; // err;
     }
-    // err = gpio_pin_configure_dt(&freq_up_button, GPIO_INPUT);
-    // if (err < 0) {
-    //     LOG_ERR("Cannot configure freq up button.");
-    //     return; // err;
-    // }
+    err = gpio_pin_configure_dt(&diff_ADC_button, GPIO_INPUT);
+    if (err < 0) {
+        LOG_ERR("Cannot configure diff ADC button.");
+        return; // err;
+    }
     // err = gpio_pin_configure_dt(&freq_down_button, GPIO_INPUT);
     // if (err < 0) {
     //     LOG_ERR("Cannot configure freq down button.");
@@ -192,10 +192,10 @@ static void init_run(void *o)
         LOG_ERR("Cannot attach callback to sw3/reset button.");
         smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
     }
-    // err = gpio_pin_interrupt_configure_dt(&freq_up_button, GPIO_INT_EDGE_TO_ACTIVE); 
-    // if (err < 0) {
-    //     LOG_ERR("Cannot attach callback to freq up button.");
-    // }
+    err = gpio_pin_interrupt_configure_dt(&diff_ADC_button, GPIO_INT_EDGE_TO_ACTIVE); 
+    if (err < 0) {
+        LOG_ERR("Cannot attach callback to diff ADC button.");
+    }
     // err = gpio_pin_interrupt_configure_dt(&freq_down_button, GPIO_INT_EDGE_TO_ACTIVE); 
     // if (err < 0) {
     //     LOG_ERR("Cannot attach callback to freq down button.");
@@ -209,7 +209,8 @@ static void init_run(void *o)
     gpio_init_callback(&reset_button_cb, reset_button_callback, BIT(reset_button.pin)); // associate callback with GPIO pin
     gpio_add_callback_dt(&reset_button, &reset_button_cb);
 
-    // gpio_init_callback(&freq_up_button_cb, freq_up_button_callback, BIT(freq_up_button.pin)); // associate callback with GPIO pin
+    gpio_init_callback(&diff_ADC_button_cb, diff_ADC_button_callback, BIT(diff_ADC_button.pin)); // associate callback with GPIO pin
+    gpio_add_callback_dt(&diff_ADC_button, &diff_ADC_button_cb);
 
     // gpio_init_callback(&freq_down_button_cb, freq_down_button_callback, BIT(freq_down_button.pin)); // associate callback with GPIO pin
 
@@ -220,10 +221,15 @@ static void init_run(void *o)
 static void idle_run(void *o)
 {
     // stay in idle until ADC read button is pressed
-    uint32_t events = k_event_wait(&button_events, ADC_MEASURE_BUTTON_PRESS_EVENT, true, K_FOREVER);
+    uint32_t events = k_event_wait(&button_events, ADC_MEASURE_BUTTON_PRESS_EVENT | DIFF_ADC_BUTTON_PRESS_EVENT, true, K_FOREVER);
  
     if (events & ADC_MEASURE_BUTTON_PRESS_EVENT) {
         LOG_INF("ADC read button event detected in IDLE state.");  // logging module output
+        smf_set_state(SMF_CTX(&s_obj), &states[ADC]);
+    }
+
+    if (events & DIFF_ADC_BUTTON_PRESS_EVENT) {
+        LOG_INF("Diff ADC read button event detected in IDLE state.");  // logging module output
         smf_set_state(SMF_CTX(&s_obj), &states[ADC]);
     }
 }
@@ -232,6 +238,7 @@ static void ADC_measure_entry(void *o)
 {
     gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED to indicate ADC measurement state
     gpio_remove_callback_dt(&ADC_measure_button, &ADC_measure_button_cb); // disable ADC read button to avoid multiple presses during ADC read
+    gpio_remove_callback_dt(&diff_ADC_button, &diff_ADC_button_cb); // disable diff ADC read button to avoid multiple presses during ADC read
 }
 
 static void ADC_measure_run(void *o)
@@ -283,6 +290,7 @@ static void ADC_measure_run(void *o)
 static void ADC_measure_exit(void *o)
 {
     gpio_add_callback_dt(&ADC_measure_button, &ADC_measure_button_cb); // re-enable ADC read button callback
+    gpio_add_callback_dt(&diff_ADC_button, &diff_ADC_button_cb); // re-enable diff ADC read button callback
 }
 
 static void error_entry(void *o)
@@ -295,7 +303,7 @@ static void error_entry(void *o)
 
 static void error_run(void *o)
 {
-    uint32_t events = k_event_wait(&button_events, ADC_MEASURE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | FREQ_UP_BUTTON_PRESS_EVENT | FREQ_DOWN_BUTTON_PRESS_EVENT, true, K_FOREVER);
+    uint32_t events = k_event_wait(&button_events, RESET_BUTTON_PRESS_EVENT , true, K_FOREVER);
  
     if (events & RESET_BUTTON_PRESS_EVENT) {
         // freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
@@ -363,6 +371,21 @@ void reset_button_callback(const struct device *dev, struct gpio_callback *cb, u
                              // we can also use actual system kernel event flags, but this is simpler (for now)
 }
 
+void diff_ADC_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
+{
+    k_event_post(&button_events, DIFF_ADC_BUTTON_PRESS_EVENT);
+    LOG_INF("Diff ADC read button pressed.");  // logging module output 
+    // sleep_button_event = 1;  // conditional statement in main() can now do something based on the event detection
+                             // we can also use actual system kernel event flags, but this is simpler (for now)
+}
+
+// void freq_down_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
+// {
+//     k_event_post(&button_events, FREQ_DOWN_BUTTON_PRESS_EVENT);
+//     LOG_INF("Frequency down button pressed.");  // logging module output 
+//     // sleep_button_event = 1;  // conditional statement in main() can now do something based on the event detection
+//                              // we can also use actual system kernel event flags, but this is simpler (for now)
+// }
 
 // void blink_timer_handler(struct k_timer *blink_timer){
 //     gpio_pin_toggle_dt(&ivpump_led);
