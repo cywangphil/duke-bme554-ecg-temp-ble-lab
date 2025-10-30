@@ -27,9 +27,16 @@ configuration based on the ADC channel alias */
     ADC_CHANNEL_CFG_FROM_DT_NODE(DT_ALIAS(adc_alias))          \
 }
 
+// Differential ADC parameters
+#define DIFF_ADC_CYCLE 20
+#define DIFF_ADC_FREQ 10
+#define BUFFER_ARRAY_LEN (DIFF_ADC_CYCLE * DIFF_ADC_FREQ*2)
+int16_t buf;
+int16_t diff_buf[BUFFER_ARRAY_LEN];  // define buffer array to hold ADC samples
+
 /* Intialize the ADC struct to store all the DT parameters */
 static const struct adc_dt_spec adc_vadc = ADC_DT_SPEC_GET_BY_ALIAS(vadc);
-
+static const struct adc_dt_spec adc_vdiff = ADC_DT_SPEC_GET_BY_ALIAS(vadc1);
 // define globals and DT-based hardware structs
 
 const struct gpio_dt_spec ADC_measure_button = GPIO_DT_SPEC_GET(DT_ALIAS(adcmeasurebutton), gpios);
@@ -87,7 +94,7 @@ K_EVENT_DEFINE(button_events);
 static const struct smf_state states[];
 
 /* List of states */
-enum state {INIT, ADC, IDLE, ERROR};
+enum state {INIT, ADC, DIFFADC, IDLE, ERROR};
 
 /* User defined object */
 struct s_object {
@@ -118,6 +125,19 @@ static void init_run(void *o)
 
     /* Configure the ADC channel */
     int err = adc_channel_setup_dt(&adc_vadc);
+    if (err < 0) {
+        LOG_ERR("Could not setup ADC channel (%d)", err);
+        return; // err;
+    }
+
+    /* Check that the ADC interface is ready */
+    if (!device_is_ready(adc_vdiff.dev)) {
+        LOG_ERR("ADC controller device(s) not ready");
+        return; // -1;
+    }
+
+    /* Configure the ADC channel */
+    err = adc_channel_setup_dt(&adc_vdiff);
     if (err < 0) {
         LOG_ERR("Could not setup ADC channel (%d)", err);
         return; // err;
@@ -234,6 +254,77 @@ static void idle_run(void *o)
     }
 }
 
+static void diff_ADC_measure_entry(void *o)
+{
+    gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED to indicate ADC measurement state
+    gpio_remove_callback_dt(&ADC_measure_button, &ADC_measure_button_cb); // disable ADC read button to avoid multiple presses during ADC read
+    gpio_remove_callback_dt(&diff_ADC_button, &diff_ADC_button_cb); // disable diff ADC read button to avoid multiple presses during ADC read
+}
+
+static void diff_ADC_measure_run(void *o)
+{
+    int32_t val_mv[BUFFER_ARRAY_LEN];  //note that adc_raw_to_millivolts_dt() takes a int32_t* to modify the value in place
+
+    struct adc_sequence_options diff_options = {
+            .extra_samplings = BUFFER_ARRAY_LEN - 1,  // -1 b/c first sample is already in the buffer
+            .interval_us = 5000,  // 100 us between samples
+            // .callback = NULL,  // called after each sample is collected
+    };
+
+    struct adc_sequence diff_sequence = {
+            .options = &diff_options,  // add the options to the sequence
+            .buffer = &diff_buf,  // buf is now a pointer to the first index of an array
+            .buffer_size = sizeof(diff_buf),  // need to specify the size of the buffer array in bytes
+
+            /*  If the buffer is not global or local in scope, the buffer (array) name will just be a pointer to 
+                the first element of the array!  The buffer_size will need to be calculated as the product of the 
+                size (in bytes) of this first index and the length of the array (number of indices in the array)
+
+            .buffer_size = BUFFER_ARRAY_LEN * sizeof(buf),  // non-global/local array scope
+            */
+
+    };
+    
+    LOG_INF("Measuring %s (channel %d)... ", adc_vdiff.dev->name, adc_vdiff.channel_id);
+
+    (void)adc_sequence_init_dt(&adc_vdiff, &diff_sequence);
+
+    int ret;
+    ret = adc_read(adc_vdiff.dev, &diff_sequence);
+    if (ret < 0) {
+        LOG_ERR("Could not read (%d)", ret);
+        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+    } else {
+        LOG_DBG("Raw ADC Buffer: %d", diff_buf);
+    }
+
+    // Conversion from raw ADC values to mV
+    for (int i = 0; i < BUFFER_ARRAY_LEN; i++) {
+        val_mv[i] = diff_buf[i];  // val_mv is now the raw ADC value
+        ret = adc_raw_to_millivolts_dt(&adc_vdiff, &val_mv[i]); // remember that the vadc struct containts all the DT parameters
+        // val_mv now contains the ADC value in millivolts
+        // add in some error checking
+        if (ret < 0) {
+            LOG_ERR("Buffer cannot be converted to mV; returning raw buffer value.");
+        } else {
+            LOG_INF("Diff ADC Sample %d (mV): %d", i, val_mv[i]);
+        }
+    }
+
+    // Hexdump
+    LOG_HEXDUMP_INF(diff_buf, sizeof(diff_buf), "Diff ADC Raw Buffer Hexdump:");
+    // BUFFER_ARRAY_LEN*sizeof(diff_buf);
+
+    smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+
+}
+
+static void diff_ADC_measure_exit(void *o)
+{
+    gpio_add_callback_dt(&ADC_measure_button, &ADC_measure_button_cb); // re-enable ADC read button callback
+    gpio_add_callback_dt(&diff_ADC_button, &diff_ADC_button_cb); // re-enable diff ADC read button callback
+}
+
 static void ADC_measure_entry(void *o)
 {
     gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED to indicate ADC measurement state
@@ -243,8 +334,6 @@ static void ADC_measure_entry(void *o)
 
 static void ADC_measure_run(void *o)
 {
-    int16_t buf;
-
     struct adc_sequence sequence = {
         .buffer = &buf,
         .buffer_size = sizeof(buf), // bytes
@@ -325,6 +414,7 @@ static const struct smf_state states[] = {
         [INIT] = SMF_CREATE_STATE(NULL, init_run, NULL, NULL, NULL),
         [IDLE] = SMF_CREATE_STATE(NULL, idle_run, NULL, NULL, NULL),
         [ADC] SMF_CREATE_STATE(ADC_measure_entry, ADC_measure_run, ADC_measure_exit, NULL, NULL),
+        [DIFFADC] = SMF_CREATE_STATE(diff_ADC_measure_entry, diff_ADC_measure_run, diff_ADC_measure_exit, NULL, NULL),
         // [SLEEP] = SMF_CREATE_STATE(sleep_entry, sleep_run, sleep_exit, NULL, NULL),
         [ERROR] = SMF_CREATE_STATE(error_entry, error_run, error_exit, NULL, NULL),
 };
