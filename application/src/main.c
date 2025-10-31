@@ -300,6 +300,15 @@ static void diff_ADC_measure_run(void *o)
         LOG_DBG("Raw ADC Buffer: %d", diff_buf);
     }
 
+    int num_cycles = calc_cycles(diff_buf, BUFFER_ARRAY_LEN);
+    LOG_INF("Number of cycles detected: %d", num_cycles);
+    if (num_cycles > 0) {
+        float frequency_hz = (float)num_cycles / ((float)BUFFER_ARRAY_LEN * 5.0 / 1000.0); // calculate frequency in Hz based on number of cycles and total time of sampling
+        LOG_INF("Calculated frequency: %.2f Hz", frequency_hz);
+    } else {
+        LOG_INF("No cycles detected; cannot calculate frequency.");
+    }
+    
     // Conversion from raw ADC values to mV
     for (int i = 0; i < BUFFER_ARRAY_LEN; i++) {
         val_mv[i] = diff_buf[i];  // val_mv is now the raw ADC value
