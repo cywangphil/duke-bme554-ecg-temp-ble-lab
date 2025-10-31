@@ -1,4 +1,5 @@
 #include "calc_cycles.h"
+#include <stddef.h>
 
 int calc_cycles(int16_t *buffer, int length)
 {

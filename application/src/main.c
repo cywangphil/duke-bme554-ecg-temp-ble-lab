@@ -252,7 +252,7 @@ static void idle_run(void *o)
 
     if (events & DIFF_ADC_BUTTON_PRESS_EVENT) {
         LOG_INF("Diff ADC read button event detected in IDLE state.");  // logging module output
-        smf_set_state(SMF_CTX(&s_obj), &states[ADC]);
+        smf_set_state(SMF_CTX(&s_obj), &states[DIFFADC]);
     }
 }
 
@@ -308,7 +308,7 @@ static void diff_ADC_measure_run(void *o)
     } else {
         LOG_INF("No cycles detected; cannot calculate frequency.");
     }
-    
+
     // Conversion from raw ADC values to mV
     for (int i = 0; i < BUFFER_ARRAY_LEN; i++) {
         val_mv[i] = diff_buf[i];  // val_mv is now the raw ADC value
