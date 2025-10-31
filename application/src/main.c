@@ -7,6 +7,8 @@
 // #include <zephyr/drivers/pwm.h> // CONFIG_PWM=y
 #include <zephyr/smf.h> // CONFIG_SMF=y
 
+#include "calc_cycles.h"
+
 LOG_MODULE_REGISTER(main, LOG_LEVEL_DBG);
 
 // define macros 
@@ -312,7 +314,7 @@ static void diff_ADC_measure_run(void *o)
     }
 
     // Hexdump
-    LOG_HEXDUMP_INF(diff_buf, sizeof(diff_buf), "Diff ADC Raw Buffer Hexdump:");
+    LOG_HEXDUMP_INF(&diff_buf, sizeof(diff_buf), "Diff ADC Raw Buffer Hexdump:"); // pointer?
     // BUFFER_ARRAY_LEN*sizeof(diff_buf);
 
     smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
@@ -413,7 +415,7 @@ static void error_exit(void *o)
 static const struct smf_state states[] = {
         [INIT] = SMF_CREATE_STATE(NULL, init_run, NULL, NULL, NULL),
         [IDLE] = SMF_CREATE_STATE(NULL, idle_run, NULL, NULL, NULL),
-        [ADC] SMF_CREATE_STATE(ADC_measure_entry, ADC_measure_run, ADC_measure_exit, NULL, NULL),
+        [ADC] = SMF_CREATE_STATE(ADC_measure_entry, ADC_measure_run, ADC_measure_exit, NULL, NULL),
         [DIFFADC] = SMF_CREATE_STATE(diff_ADC_measure_entry, diff_ADC_measure_run, diff_ADC_measure_exit, NULL, NULL),
         // [SLEEP] = SMF_CREATE_STATE(sleep_entry, sleep_run, sleep_exit, NULL, NULL),
         [ERROR] = SMF_CREATE_STATE(error_entry, error_run, error_exit, NULL, NULL),
