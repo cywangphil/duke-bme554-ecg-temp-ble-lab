@@ -265,7 +265,7 @@ static void diff_ADC_measure_entry(void *o)
 
 static void diff_ADC_measure_run(void *o)
 {
-    int32_t val_mv[BUFFER_ARRAY_LEN];  //note that adc_raw_to_millivolts_dt() takes a int32_t* to modify the value in place
+    // int32_t val_mv[BUFFER_ARRAY_LEN];  //note that adc_raw_to_millivolts_dt() takes a int32_t* to modify the value in place
 
     struct adc_sequence_options diff_options = {
             .extra_samplings = BUFFER_ARRAY_LEN - 1,  // -1 b/c first sample is already in the buffer
@@ -309,18 +309,18 @@ static void diff_ADC_measure_run(void *o)
         LOG_INF("No cycles detected; cannot calculate frequency.");
     }
 
-    // Conversion from raw ADC values to mV
-    for (int i = 0; i < BUFFER_ARRAY_LEN; i++) {
-        val_mv[i] = diff_buf[i];  // val_mv is now the raw ADC value
-        ret = adc_raw_to_millivolts_dt(&adc_vdiff, &val_mv[i]); // remember that the vadc struct containts all the DT parameters
-        // val_mv now contains the ADC value in millivolts
-        // add in some error checking
-        if (ret < 0) {
-            LOG_ERR("Buffer cannot be converted to mV; returning raw buffer value.");
-        } else {
-            LOG_INF("Diff ADC Sample %d (mV): %d", i, val_mv[i]);
-        }
-    }
+    // // Conversion from raw ADC values to mV
+    // for (int i = 0; i < BUFFER_ARRAY_LEN; i++) {
+    //     val_mv[i] = diff_buf[i];  // val_mv is now the raw ADC value
+    //     ret = adc_raw_to_millivolts_dt(&adc_vdiff, &val_mv[i]); // remember that the vadc struct containts all the DT parameters
+    //     // val_mv now contains the ADC value in millivolts
+    //     // add in some error checking
+    //     if (ret < 0) {
+    //         LOG_ERR("Buffer cannot be converted to mV; returning raw buffer value.");
+    //     } else {
+    //         LOG_INF("Diff ADC Sample %d (mV): %d", i, val_mv[i]);
+    //     }
+    // }
 
     // Hexdump
     LOG_HEXDUMP_INF(&diff_buf, sizeof(diff_buf), "Diff ADC Raw Buffer Hexdump:"); // pointer?
