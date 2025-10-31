@@ -297,14 +297,16 @@ static void diff_ADC_measure_run(void *o)
         LOG_ERR("Could not read (%d)", ret);
         smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
     } else {
-        LOG_DBG("Raw ADC Buffer: %d", diff_buf);
+        // LOG_DBG("Raw ADC Buffer: %d", diff_buf);
     }
 
     int num_cycles = calc_cycles(diff_buf, BUFFER_ARRAY_LEN);
     LOG_INF("Number of cycles detected: %d", num_cycles);
     if (num_cycles > 0) {
-        float frequency_hz = (float)num_cycles / ((float)BUFFER_ARRAY_LEN * 5.0 / 1000.0); // calculate frequency in Hz based on number of cycles and total time of sampling
-        LOG_INF("Calculated frequency: %.2f Hz", frequency_hz);
+        double frequency_hz = (double)num_cycles / ((double)BUFFER_ARRAY_LEN * 5.0 / 1000.0); // calculate frequency in Hz based on number of cycles and total time of sampling
+        int freq_int = (int)(frequency_hz * 100);
+        LOG_INF("Calculated frequency: %d.%02d Hz", freq_int / 100, freq_int % 100);
+        // LOG_INF("Calculated frequency: %f Hz", frequency_hz);
     } else {
         LOG_INF("No cycles detected; cannot calculate frequency.");
     }
