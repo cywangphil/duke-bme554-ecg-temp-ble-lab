@@ -40,6 +40,24 @@ state ADC {
 }
 ADC --> IDLE : After 5S timer expires
 
+IDLE --> DIFF_ADC : Diff ADC measure button pressed
+
+state DIFF_ADC {
+    DIFF_ADC_entry : ivpump_led = OFF
+    DIFF_ADC_entry : Temporarily disable DIFF_ADC_measure_button callback
+    DIFF_ADC_entry : Temporarily disable ADC_measure_button callback
+
+    DIFF_ADC_run : adc_read() -> raw diff buf
+    DIFF_ADC_run : Calculate Cycles & Freq
+    DIFF_ADC_run : Hex Dump
+    DIFF_ADC_run : Immediately transition back to IDLE
+
+    DIFF_ADC_exit : Re-enable DIFF_ADC_measure_button callback
+    DIFF_ADC_exit : Re-enable ADC_measure_button callback
+
+}
+DIFF_ADC --> IDLE : After measurement complete
+
 state ERROR {
     ERROR_entry : error_led = ON, ivpump/buzzer = OFF
     ERROR_run   : Wait for RESET_BUTTON_PRESS_EVENT
