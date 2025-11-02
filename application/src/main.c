@@ -117,6 +117,32 @@ int32_t off_period_ms;
 int64_t five_S_period_start_time;
 // int64_t five_S_period_stop_time;
 
+static struct k_poll_signal async_adc_signal;
+static struct k_poll_event async_adc_event = K_POLL_EVENT_INITIALIZER(
+    K_POLL_TYPE_SIGNAL,
+    K_POLL_MODE_NOTIFY_ONLY,
+    &async_adc_signal
+);
+// static int callback_count = 0; 
+
+static enum adc_action async_adc_callback(const struct device *dev,
+                                          const struct adc_sequence *sequence,
+                                          uint16_t sampling_index)
+{
+    // callback_count++;
+
+    // if (callback_count % 50 == 0) {
+    //     LOG_DBG("Async ADC callback: sample %d", sampling_index);
+    // }
+
+    if (sampling_index < BUFFER_ARRAY_LEN - 1) {
+        return ADC_ACTION_CONTINUE;
+    } else {
+        // LOG_INF("Async ADC sequence complete, %d samples collected", BUFFER_ARRAY_LEN);
+        return ADC_ACTION_FINISH;
+    }
+}
+
 static void init_run(void *o)
 {
     /* Check that the ADC interface is ready */
@@ -251,7 +277,7 @@ static void idle_run(void *o)
     }
 
     if (events & DIFF_ADC_BUTTON_PRESS_EVENT) {
-        LOG_INF("Diff ADC read button event detected in IDLE state.");  // logging module output
+        // LOG_INF("Diff ADC read button event detected in IDLE state.");  // logging module output
         smf_set_state(SMF_CTX(&s_obj), &states[DIFFADC]);
     }
 }
@@ -267,10 +293,11 @@ static void diff_ADC_measure_run(void *o)
 {
     // int32_t val_mv[BUFFER_ARRAY_LEN];  //note that adc_raw_to_millivolts_dt() takes a int32_t* to modify the value in place
 
+    // callbackcount = 0; // reset callback count
     struct adc_sequence_options diff_options = {
             .extra_samplings = BUFFER_ARRAY_LEN - 1,  // -1 b/c first sample is already in the buffer
             .interval_us = 5000,  // 100 us between samples
-            // .callback = NULL,  // called after each sample is collected
+            .callback = async_adc_callback,  // called after each sample is collected
     };
 
     struct adc_sequence diff_sequence = {
@@ -287,26 +314,58 @@ static void diff_ADC_measure_run(void *o)
 
     };
     
-    LOG_INF("Measuring %s (channel %d)... ", adc_vdiff.dev->name, adc_vdiff.channel_id);
+    // LOG_INF("Starting async ADC measurement on %s (channel %d)... ", adc_vdiff.dev->name, adc_vdiff.channel_id);
 
     (void)adc_sequence_init_dt(&adc_vdiff, &diff_sequence);
+    k_poll_signal_init(&async_adc_signal);
 
     int ret;
-    ret = adc_read(adc_vdiff.dev, &diff_sequence);
+    ret = adc_read_async(adc_vdiff.dev, &diff_sequence, &async_adc_signal);
     if (ret < 0) {
-        LOG_ERR("Could not read (%d)", ret);
+        LOG_ERR("Could not start ADC async read (%d)", ret);
         smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
     } else {
-        // LOG_DBG("Raw ADC Buffer: %d", diff_buf);
+        LOG_INF("ADC async read started successfully.");
     }
+
+    ret = k_poll(&async_adc_event, 1, K_MSEC(3000));  // wait up to 3 seconds for ADC read to complete
+
+    if (ret == 0) {
+        if (async_adc_event.state == K_POLL_STATE_SIGNALED) {
+            LOG_INF("ADC sequence completed successfully");
+            
+            int signal_result; // 0 = success, negative = error code
+            k_poll_signal_check(&async_adc_signal, &signal_result, &ret);
+            
+            if (ret < 0) {
+                LOG_ERR("ADC sequence failed with error: %d", ret);
+                smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+                return;
+            }
+        } else {
+            LOG_ERR("Unexpected poll state: %d", async_adc_event.state);
+            smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+            return;
+        }
+    } else if (ret == -EAGAIN) {
+        LOG_ERR("ADC sequence timeout after 3 seconds");
+        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+        return;
+    } else {
+        LOG_ERR("k_poll error: %d", ret);
+        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+        return;
+    }
+
+    k_poll_signal_reset(&async_adc_signal);
+    async_adc_event.state = K_POLL_STATE_NOT_READY;
 
     int num_cycles = calc_cycles(diff_buf, BUFFER_ARRAY_LEN);
     LOG_INF("Number of cycles detected: %d", num_cycles);
     if (num_cycles > 0) {
-        double frequency_hz = (double)num_cycles / ((double)BUFFER_ARRAY_LEN * 5.0 / 1000.0); // calculate frequency in Hz based on number of cycles and total time of sampling
-        int freq_int = (int)(frequency_hz * 100);
-        LOG_INF("Calculated frequency: %d.%02d Hz", freq_int / 100, freq_int % 100);
-        // LOG_INF("Calculated frequency: %f Hz", frequency_hz);
+        int total_time_ms = BUFFER_ARRAY_LEN * 5;  // 5ms per sample
+        int freq_x100 = (num_cycles * 100000) / total_time_ms;
+        LOG_INF("Calculated frequency: %d.%02d Hz", freq_x100 / 100, freq_x100 % 100);
     } else {
         LOG_INF("No cycles detected; cannot calculate frequency.");
     }
