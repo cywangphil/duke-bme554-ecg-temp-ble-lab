@@ -325,7 +325,7 @@ static void diff_ADC_measure_run(void *o)
         LOG_ERR("Could not start ADC async read (%d)", ret);
         smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
     } else {
-        LOG_INF("ADC async read started successfully.");
+        // LOG_INF("ADC async read started successfully.");
     }
 
     ret = k_poll(&async_adc_event, 1, K_MSEC(3000));  // wait up to 3 seconds for ADC read to complete
@@ -536,7 +536,7 @@ void reset_button_callback(const struct device *dev, struct gpio_callback *cb, u
 void diff_ADC_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
 {
     k_event_post(&button_events, DIFF_ADC_BUTTON_PRESS_EVENT);
-    LOG_INF("Diff ADC read button pressed.");  // logging module output 
+    // LOG_INF("Diff ADC read button pressed.");  // logging module output 
     // sleep_button_event = 1;  // conditional statement in main() can now do something based on the event detection
                              // we can also use actual system kernel event flags, but this is simpler (for now)
 }
