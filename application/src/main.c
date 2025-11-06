@@ -284,7 +284,7 @@ static void idle_run(void *o)
 
     if (events & DIFF_ADC_BUTTON_PRESS_EVENT) {
         // LOG_INF("Diff ADC read button event detected in IDLE state.");  // logging module output
-        smf_set_state(SMF_CTX(&s_obj), &states[DIFFADC]);
+        smf_set_state(SMF_CTX(&s_obj), &states[TIMERADC]);
     }
 }
 
@@ -293,8 +293,6 @@ static void timer_ADC_run(void *o)
     timer_adc_sample_index = 0;
     timer_adc_complete = false;
     timer_adc_start_time = k_uptime_get();
-
-    memset(diff_buf, 0, sizeof(diff_buf)); // Clear the buffer
 
     k_timer_start(&timer_adc_timer, K_MSEC(5), K_MSEC(5));  // 5 ms interval
 
@@ -330,7 +328,7 @@ static void timer_ADC_run(void *o)
     } else {
         LOG_INF("No cycles detected; cannot calculate frequency.");
     }
-    LOG_HEXDUMP_INF(&diff_buf, sizeof(diff_buf), "Timer ADC Raw Buffer Hexdump:");
+    // LOG_HEXDUMP_INF(&diff_buf, sizeof(diff_buf), "Timer ADC Raw Buffer Hexdump:");
     smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
 }
 
@@ -653,18 +651,16 @@ void timer_adc_handler(struct k_timer *timer)
     struct adc_sequence single_sequence = {
         .buffer = &diff_buf[timer_adc_sample_index],  // Point to current index
         .buffer_size = sizeof(int16_t),  // Only one sample
+        .options = NULL,  // No special options
     };
 
-    // Initialize sequence with device tree parameters
     (void)adc_sequence_init_dt(&adc_vdiff, &single_sequence);
 
-    // Read single sample (blocking, but very fast ~40us + conversion time)
     int ret = adc_read(adc_vdiff.dev, &single_sequence);
     if (ret < 0) {
-        LOG_ERR("Timer ADC read failed at index %d: %d", timer_adc_sample_index, ret);
-        k_timer_stop(&timer_adc_timer);
-        timer_adc_complete = true;  // Signal error completion
-        return;
+        LOG_ERR("Could not read (%d)", ret);
+    } else {
+        LOG_DBG("Raw ADC Buffer: %d", buf);
     }
 
     // Increment index
