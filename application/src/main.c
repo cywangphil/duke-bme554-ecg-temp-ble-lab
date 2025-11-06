@@ -328,7 +328,7 @@ static void timer_ADC_run(void *o)
     } else {
         LOG_INF("No cycles detected; cannot calculate frequency.");
     }
-    // LOG_HEXDUMP_INF(&diff_buf, sizeof(diff_buf), "Timer ADC Raw Buffer Hexdump:");
+    LOG_HEXDUMP_INF(&diff_buf, sizeof(diff_buf), "Timer ADC Raw Buffer Hexdump:");
     smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
 }
 
@@ -657,11 +657,11 @@ void timer_adc_handler(struct k_timer *timer)
     (void)adc_sequence_init_dt(&adc_vdiff, &single_sequence);
 
     int ret = adc_read(adc_vdiff.dev, &single_sequence);
-    if (ret < 0) {
-        LOG_ERR("Could not read (%d)", ret);
-    } else {
-        LOG_DBG("Raw ADC Buffer: %d", buf);
-    }
+    // if (ret < 0) {
+    //     LOG_ERR("Could not read (%d)", ret);
+    // } else {
+    //     LOG_DBG("Raw ADC Buffer: %d", buf);
+    // }
 
     // Increment index
     timer_adc_sample_index++;
