@@ -73,6 +73,7 @@ static struct gpio_callback diff_ADC_button_cb;  // example; need one per callba
 void five_S_timer_handler(struct k_timer *five_S_timer);
 void single_sample_ten_timer_handler(struct k_timer *timer_work);
 void single_sample_ninety_timer_handler(struct k_timer *timer_work);
+void timer_adc_handler(struct k_timer *timer_adc_timer);
 // void blink_timer_work_handler(struct k_work *timer_work);
 
 // K_TIMER_DEFINE(heartbeat_timer, heartbeat_timer_handler, heartbeat_timer_stop);
@@ -80,6 +81,11 @@ void single_sample_ninety_timer_handler(struct k_timer *timer_work);
 K_TIMER_DEFINE(five_S_timer, five_S_timer_handler, NULL);
 K_TIMER_DEFINE(single_sample_ten_timer, single_sample_ten_timer_handler, NULL);
 K_TIMER_DEFINE(single_sample_ninety_timer, single_sample_ninety_timer_handler, NULL);
+
+K_TIMER_DEFINE(timer_adc_timer, timer_adc_handler, NULL);
+static int timer_adc_sample_index = 0;  // Current sample index
+static bool timer_adc_complete = false;  // Flag when sampling done
+static int64_t timer_adc_start_time = 0;  // For timing measurements
 
 void heartbeat_thread(void *, void *, void *); // defining thread_fn for heartbeat_thread
 K_THREAD_DEFINE(heartbeat_thread_id, 1024, heartbeat_thread, NULL, NULL, NULL, 5, 0, 0);
@@ -96,7 +102,7 @@ K_EVENT_DEFINE(button_events);
 static const struct smf_state states[];
 
 /* List of states */
-enum state {INIT, ADC, DIFFADC, IDLE, ERROR};
+enum state {INIT, ADC, DIFFADC, TIMERADC, IDLE, ERROR};
 
 /* User defined object */
 struct s_object {
@@ -280,6 +286,52 @@ static void idle_run(void *o)
         // LOG_INF("Diff ADC read button event detected in IDLE state.");  // logging module output
         smf_set_state(SMF_CTX(&s_obj), &states[DIFFADC]);
     }
+}
+
+static void timer_ADC_run(void *o)
+{
+    timer_adc_sample_index = 0;
+    timer_adc_complete = false;
+    timer_adc_start_time = k_uptime_get();
+
+    memset(diff_buf, 0, sizeof(diff_buf)); // Clear the buffer
+
+    k_timer_start(&timer_adc_timer, K_MSEC(5), K_MSEC(5));  // 5 ms interval
+
+    int timeout_count = 0;
+    const int max_timeout = 3000;
+    while (!timer_adc_complete && timeout_count < max_timeout) {
+        k_msleep(10);  // Check every 10ms
+        timeout_count += 10;
+    }
+
+    if (!timer_adc_complete) {
+        LOG_ERR("Timer-based ADC sampling timeout after %d ms", timeout_count);
+        LOG_ERR("Only collected %d/%d samples", timer_adc_sample_index, BUFFER_ARRAY_LEN);
+        k_timer_stop(&timer_adc_timer);
+        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+        return;
+    }
+
+    int64_t actual_time = k_uptime_get() - timer_adc_start_time;
+    LOG_INF("Sampling completed in %lld ms (expected ~%d ms)", actual_time, BUFFER_ARRAY_LEN * 5);
+
+    if (timer_adc_sample_index != BUFFER_ARRAY_LEN) {
+        LOG_WRN("Expected %d samples but got %d", BUFFER_ARRAY_LEN, timer_adc_sample_index);
+    }
+
+    int num_cycles = calc_cycles(diff_buf, timer_adc_sample_index);
+    LOG_INF("Number of cycles detected: %d", num_cycles);
+
+    if (num_cycles > 0) {
+        int total_time_ms = timer_adc_sample_index * 5;
+        int freq_x100 = (num_cycles * 100000) / total_time_ms;
+        LOG_INF("Calculated frequency: %d.%02d Hz", freq_x100 / 100, freq_x100 % 100);
+    } else {
+        LOG_INF("No cycles detected; cannot calculate frequency.");
+    }
+    LOG_HEXDUMP_INF(&diff_buf, sizeof(diff_buf), "Timer ADC Raw Buffer Hexdump:");
+    smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
 }
 
 static void diff_ADC_measure_entry(void *o)
@@ -487,6 +539,7 @@ static const struct smf_state states[] = {
         [IDLE] = SMF_CREATE_STATE(NULL, idle_run, NULL, NULL, NULL),
         [ADC] = SMF_CREATE_STATE(ADC_measure_entry, ADC_measure_run, ADC_measure_exit, NULL, NULL),
         [DIFFADC] = SMF_CREATE_STATE(diff_ADC_measure_entry, diff_ADC_measure_run, diff_ADC_measure_exit, NULL, NULL),
+        [TIMERADC] = SMF_CREATE_STATE(diff_ADC_measure_entry, timer_ADC_run, diff_ADC_measure_exit, NULL, NULL),
         // [SLEEP] = SMF_CREATE_STATE(sleep_entry, sleep_run, sleep_exit, NULL, NULL),
         [ERROR] = SMF_CREATE_STATE(error_entry, error_run, error_exit, NULL, NULL),
 };
@@ -585,6 +638,45 @@ void single_sample_ten_timer_handler(struct k_timer *timer_work){
     LOG_INF("Blink LED on for %lld ms", k_uptime_get() - on_start_time);  // logging module output
     k_timer_start(&single_sample_ninety_timer, K_MSEC(off_period_ms), K_NO_WAIT);
     off_start_time = k_uptime_get();  // get the current time in milliseconds
+}
+
+void timer_adc_handler(struct k_timer *timer)
+{
+    // Check if collected all samples
+    if (timer_adc_sample_index >= BUFFER_ARRAY_LEN) {
+        LOG_WRN("Timer fired but sampling already complete");
+        k_timer_stop(&timer_adc_timer);
+        return;
+    }
+
+    // Configure single sample sequence (no extra_samplings)
+    struct adc_sequence single_sequence = {
+        .buffer = &diff_buf[timer_adc_sample_index],  // Point to current index
+        .buffer_size = sizeof(int16_t),  // Only one sample
+    };
+
+    // Initialize sequence with device tree parameters
+    (void)adc_sequence_init_dt(&adc_vdiff, &single_sequence);
+
+    // Read single sample (blocking, but very fast ~40us + conversion time)
+    int ret = adc_read(adc_vdiff.dev, &single_sequence);
+    if (ret < 0) {
+        LOG_ERR("Timer ADC read failed at index %d: %d", timer_adc_sample_index, ret);
+        k_timer_stop(&timer_adc_timer);
+        timer_adc_complete = true;  // Signal error completion
+        return;
+    }
+
+    // Increment index
+    timer_adc_sample_index++;
+
+    // Check if sampling is complete
+    if (timer_adc_sample_index >= BUFFER_ARRAY_LEN) {
+        k_timer_stop(&timer_adc_timer);
+        timer_adc_complete = true;
+        int64_t elapsed_ms = k_uptime_get() - timer_adc_start_time;
+        LOG_INF("Timer-based ADC sampling complete: %d samples in %lld ms", BUFFER_ARRAY_LEN, elapsed_ms);
+    }
 }
 
 void heartbeat_thread(void *, void *, void *) // defining thread_fn for heartbeat_thread
