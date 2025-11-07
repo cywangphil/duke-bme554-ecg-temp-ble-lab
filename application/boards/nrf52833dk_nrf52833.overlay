@@ -13,6 +13,9 @@
 
         vadc = &vadc;
         vadc1 = &vdiff;
+
+        pwm1 = &pwmch1;
+        pwm2 = &pwmch2;
 	};
 };
 
