@@ -4,7 +4,7 @@
 #include <zephyr/drivers/gpio.h> 
 #include <zephyr/logging/log.h>  // needs CONFIG_LOG=y in your prj.conf
 #include <zephyr/drivers/adc.h> // CONFIG_ADC=y
-// #include <zephyr/drivers/pwm.h> // CONFIG_PWM=y
+#include <zephyr/drivers/pwm.h> // CONFIG_PWM=y
 #include <zephyr/smf.h> // CONFIG_SMF=y
 
 #include "calc_cycles.h"
@@ -19,6 +19,10 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_DBG);
 #define FREQ_UP_INC_HZ 1
 #define FREQ_DOWN_INC_HZ 1
 #define BLINK_TIME_SINGLE_SAMPLE_MS 5000
+
+// define structs based on DT aliases
+static const struct pwm_dt_spec pwm1 = PWM_DT_SPEC_GET(DT_ALIAS(pwm1)); // pointer (?)
+static const struct pwm_dt_spec pwm2 = PWM_DT_SPEC_GET(DT_ALIAS(pwm2));
 
 /* Define some macros to use some Zephyr macros to help read the DT
 configuration based on the ADC channel alias */
@@ -151,6 +155,21 @@ static enum adc_action async_adc_callback(const struct device *dev,
 
 static void init_run(void *o)
 {
+    // check that the PWM controller is ready
+    if (!device_is_ready(pwm1.dev))  {
+    LOG_ERR("PWM device %s is not ready.", pwm1.dev->name);
+    smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+    return; // -1;
+    }
+
+    // set the PWM duty cycle (pulse length)
+    int err = pwm_set_pulse_dt(&pwm1, pwm1.period/2); // 50% duty cycle (be careful with integer division)
+    if (err) {
+        LOG_ERR("Could not set pwm1 driver.");
+        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+        // maybe change to an ERROR state
+    }
+    
     /* Check that the ADC interface is ready */
     if (!device_is_ready(adc_vadc.dev)) {
         LOG_ERR("ADC controller device(s) not ready");
@@ -158,7 +177,7 @@ static void init_run(void *o)
     }
 
     /* Configure the ADC channel */
-    int err = adc_channel_setup_dt(&adc_vadc);
+    err = adc_channel_setup_dt(&adc_vadc);
     if (err < 0) {
         LOG_ERR("Could not setup ADC channel (%d)", err);
         return; // err;
