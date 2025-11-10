@@ -155,6 +155,7 @@ static enum adc_action async_adc_callback(const struct device *dev,
 
 static void init_run(void *o)
 {
+    int err;
     // check that the PWM controller is ready
     if (!device_is_ready(pwm1.dev))  {
     LOG_ERR("PWM device %s is not ready.", pwm1.dev->name);
@@ -163,12 +164,12 @@ static void init_run(void *o)
     }
 
     // set the PWM duty cycle (pulse length)
-    int err = pwm_set_pulse_dt(&pwm1, pwm1.period/2); // 50% duty cycle (be careful with integer division)
-    if (err) {
-        LOG_ERR("Could not set pwm1 driver.");
-        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
-        // change to an ERROR state
-    }
+    // err = pwm_set_pulse_dt(&pwm1, pwm1.period/2); // 50% duty cycle (be careful with integer division)
+    // if (err) {
+    //     LOG_ERR("Could not set pwm1 driver.");
+    //     smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+    //     // change to an ERROR state
+    // }
     
     /* Check that the ADC interface is ready */
     if (!device_is_ready(adc_vadc.dev)) {
@@ -288,6 +289,7 @@ static void init_run(void *o)
     // gpio_init_callback(&freq_down_button_cb, freq_down_button_callback, BIT(freq_down_button.pin)); // associate callback with GPIO pin
 
     // state = BLINK_ENTRY;  // transition to the next state
+
     smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);              
 }
 
@@ -307,9 +309,21 @@ static void idle_run(void *o)
     }
 }
 
+static void pwm_ss_entry(void *o)
+{
+    gpio_pin_set_dt(&ivpump_led, 1);  // turn on ivpump LED to reference brightness
+}
+
 static void pwm_ss_run(void *o)
 {
-
+    int ret;
+    ret = pwm_set_pulse_dt(&pwm1, pwm1.period/2); // 50% duty cycle (be careful with integer division)
+    if (ret) {
+        LOG_ERR("Could not set pwm1 driver.");
+        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+        // change to an ERROR state
+    }
+    smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
 }
 
 // static void timer_ADC_run(void *o)
@@ -562,7 +576,7 @@ static const struct smf_state states[] = {
         [ADC] = SMF_CREATE_STATE(ADC_measure_entry, ADC_measure_run, ADC_measure_exit, NULL, NULL),
         [DIFFADC] = SMF_CREATE_STATE(diff_ADC_measure_entry, diff_ADC_measure_run, diff_ADC_measure_exit, NULL, NULL),
         // [TIMERADC] = SMF_CREATE_STATE(diff_ADC_measure_entry, timer_ADC_run, diff_ADC_measure_exit, NULL, NULL),
-        [PWMSS] = SMF_CREATE_STATE(NULL, pwm_ss_run, NULL, NULL, NULL),  
+        [PWMSS] = SMF_CREATE_STATE(pwm_ss_entry, pwm_ss_run, NULL, NULL, NULL),  
         // [SLEEP] = SMF_CREATE_STATE(sleep_entry, sleep_run, sleep_exit, NULL, NULL),
         [ERROR] = SMF_CREATE_STATE(error_entry, error_run, error_exit, NULL, NULL),
 };
@@ -663,42 +677,42 @@ void single_sample_ten_timer_handler(struct k_timer *timer_work){
     off_start_time = k_uptime_get();  // get the current time in milliseconds
 }
 
-void timer_adc_handler(struct k_timer *timer)
-{
-    // Check if collected all samples
-    if (timer_adc_sample_index >= BUFFER_ARRAY_LEN) {
-        LOG_WRN("Timer fired but sampling already complete");
-        k_timer_stop(&timer_adc_timer);
-        return;
-    }
+// void timer_adc_handler(struct k_timer *timer)
+// {
+//     // Check if collected all samples
+//     if (timer_adc_sample_index >= BUFFER_ARRAY_LEN) {
+//         LOG_WRN("Timer fired but sampling already complete");
+//         k_timer_stop(&timer_adc_timer);
+//         return;
+//     }
 
-    // Configure single sample sequence (no extra_samplings)
-    struct adc_sequence single_sequence = {
-        .buffer = &diff_buf[timer_adc_sample_index],  // Point to current index
-        .buffer_size = sizeof(int16_t),  // Only one sample
-        .options = NULL,  // No special options
-    };
+//     // Configure single sample sequence (no extra_samplings)
+//     struct adc_sequence single_sequence = {
+//         .buffer = &diff_buf[timer_adc_sample_index],  // Point to current index
+//         .buffer_size = sizeof(int16_t),  // Only one sample
+//         .options = NULL,  // No special options
+//     };
 
-    (void)adc_sequence_init_dt(&adc_vdiff, &single_sequence);
+//     (void)adc_sequence_init_dt(&adc_vdiff, &single_sequence);
 
-    int ret = adc_read(adc_vdiff.dev, &single_sequence);
-    // if (ret < 0) {
-    //     LOG_ERR("Could not read (%d)", ret);
-    // } else {
-    //     LOG_DBG("Raw ADC Buffer: %d", buf);
-    // }
+//     int ret = adc_read(adc_vdiff.dev, &single_sequence);
+//     // if (ret < 0) {
+//     //     LOG_ERR("Could not read (%d)", ret);
+//     // } else {
+//     //     LOG_DBG("Raw ADC Buffer: %d", buf);
+//     // }
 
-    // Increment index
-    timer_adc_sample_index++;
+//     // Increment index
+//     timer_adc_sample_index++;
 
-    // Check if sampling is complete
-    if (timer_adc_sample_index >= BUFFER_ARRAY_LEN) {
-        k_timer_stop(&timer_adc_timer);
-        timer_adc_complete = true;
-        int64_t elapsed_ms = k_uptime_get() - timer_adc_start_time;
-        LOG_INF("Timer-based ADC sampling complete: %d samples in %lld ms", BUFFER_ARRAY_LEN, elapsed_ms);
-    }
-}
+//     // Check if sampling is complete
+//     if (timer_adc_sample_index >= BUFFER_ARRAY_LEN) {
+//         k_timer_stop(&timer_adc_timer);
+//         timer_adc_complete = true;
+//         int64_t elapsed_ms = k_uptime_get() - timer_adc_start_time;
+//         LOG_INF("Timer-based ADC sampling complete: %d samples in %lld ms", BUFFER_ARRAY_LEN, elapsed_ms);
+//     }
+// }
 
 void heartbeat_thread(void *, void *, void *) // defining thread_fn for heartbeat_thread
 {
