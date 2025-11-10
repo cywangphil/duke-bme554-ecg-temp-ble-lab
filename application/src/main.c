@@ -316,8 +316,38 @@ static void pwm_ss_entry(void *o)
 
 static void pwm_ss_run(void *o)
 {
-    int ret;
-    ret = pwm_set_pulse_dt(&pwm1, pwm1.period/2); // 50% duty cycle (be careful with integer division)
+    struct adc_sequence sequence = {
+        .buffer = &buf,
+        .buffer_size = sizeof(buf),
+    };
+
+    LOG_INF("Measuring %s (channel %d)... ", adc_vadc.dev->name, adc_vadc.channel_id);
+    (void)adc_sequence_init_dt(&adc_vadc, &sequence);
+    
+    int ret = adc_read(adc_vadc.dev, &sequence);
+    if (ret < 0) {
+        LOG_ERR("Could not read (%d)", ret);
+        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+        return;
+    }
+
+    int32_t val_mv = buf;
+    ret = adc_raw_to_millivolts_dt(&adc_vadc, &val_mv);
+    if (ret < 0) {
+        LOG_ERR("Buffer cannot be converted to mV; returning raw buffer value.");
+    } else {
+        LOG_INF("ADC Value (mV): %d", val_mv);
+    }
+
+    if (val_mv < 0) val_mv = 0;
+    if (val_mv > 3000) val_mv = 3000;
+    uint32_t pulse_ns = ((uint64_t)val_mv * pwm1.period) / 3000;
+    uint32_t duty_percent = (val_mv * 100) / 3000;
+
+    LOG_INF("Setting PWM: %d mV -> %u%% duty cycle (%u ns)", val_mv, duty_percent, pulse_ns);
+    
+    ret = pwm_set_pulse_dt(&pwm1, pulse_ns); // 50% duty cycle (be careful with integer division)
+    // printf("PWM period: %d ns\n", pwm1.period);
     if (ret) {
         LOG_ERR("Could not set pwm1 driver.");
         smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
