@@ -317,7 +317,7 @@ static void idle_run(void *o)
 
     if (events & DIFF_ADC_BUTTON_PRESS_EVENT) {
         // LOG_INF("Diff ADC read button event detected in IDLE state.");  // logging module output
-        smf_set_state(SMF_CTX(&s_obj), &states[PWMSS]);
+        smf_set_state(SMF_CTX(&s_obj), &states[PWMSIN]);
     }
 }
 
@@ -715,16 +715,16 @@ void timer_adc_handler(struct k_timer *timer)
         int32_t val_mv = buf;  // val_mv is now the raw ADC value
         adc_raw_to_millivolts_dt(&adc_vdiff, &val_mv);  
 
-        // uint16_t DIFF_pwm_period = pwm2.period*(val_mv+1500)/3000; // set PWM based on ADC value
+        uint16_t DIFF_pwm_period = pwm2.period*(val_mv+1000)/2000; // set PWM based on ADC value
 
-        // if (DIFF_pwm_period < 0) {
-        //     DIFF_pwm_period = 0;
-        //     smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
-        //     LOG_ERR("DIFF Period is TOO SMALL!");
-        // }
-        // else {
-        // pwm_set_pulse_dt(&pwm2, pwm2.period*(val_mv+1500)/3000); // set PWM based on ADC value
-        // }
+        if (DIFF_pwm_period < 0) {
+            DIFF_pwm_period = 0;
+            smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+            LOG_ERR("ADC value out of range, less than -1000 mV.");
+        }
+        else {
+        pwm_set_pulse_dt(&pwm2, pwm2.period*(val_mv+1000)/2000); // set PWM based on ADC value
+        }
     }else{
         k_event_post(&adc_completion_events, ARRAY_DONE_EVENT);
     }
