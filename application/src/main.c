@@ -108,7 +108,7 @@ K_EVENT_DEFINE(adc_completion_events);
 // Added for PWM Sine
 #define ARRAY_LEN_TIMER 400
 int16_t buff_array[ARRAY_LEN_TIMER];
-int array_idx = 0;
+int arr_idx = 0;
 struct adc_sequence diff_sequence = {
         .buffer = &buf,  // buf is now a pointer to the first index of an array
         .buffer_size = sizeof(buf),  // need to specify the size of the buffer array in bytes
@@ -376,16 +376,19 @@ static void pwm_sin_entry(void *o)
 
     (void)adc_sequence_init_dt(&adc_vdiff, &diff_sequence);
 
-    array_idx = 0;
+    arr_idx = 0;
     k_timer_start(&timer_adc_timer, K_MSEC(5), K_MSEC(5));
 }
 
 static void pwm_sin_run(void *o)
 {
+    uint32_t DIFF_ADC_EVENTS = k_event_wait(&adc_completion_events, ARRAY_DONE_EVENT, true, K_FOREVER);
 
-
-    LOG_HEXDUMP_INF(&diff_buf, sizeof(diff_buf), "Timer ADC Raw Buffer Hexdump:");
-    smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+    if (DIFF_ADC_EVENTS & ARRAY_DONE_EVENT) {
+        LOG_HEXDUMP_INF(buff_array, sizeof(buff_array), "Timer DIFF ADC data:");
+        k_timer_stop(&timer_adc_timer);
+        smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+    }
 }
 
 static void pwm_sin_exit(void *o)
@@ -706,13 +709,22 @@ void single_sample_ten_timer_handler(struct k_timer *timer_work){
 void timer_adc_handler(struct k_timer *timer)
 {
     int ret = adc_read(adc_vdiff.dev, &diff_sequence);
-    if (array_idx < ARRAY_LEN_TIMER){
-        buff_array[array_idx] = buf;
-        array_idx++;
+    if (arr_idx < ARRAY_LEN_TIMER){
+        buff_array[arr_idx] = buf;
+        arr_idx++;
         int32_t val_mv = buf;  // val_mv is now the raw ADC value
-        adc_raw_to_millivolts_dt(&adc_vdiff, &val_mv); // remember that the vadc struct containts all the DT parameters
+        adc_raw_to_millivolts_dt(&adc_vdiff, &val_mv);  
 
-        
+        // uint16_t DIFF_pwm_period = pwm2.period*(val_mv+1500)/3000; // set PWM based on ADC value
+
+        // if (DIFF_pwm_period < 0) {
+        //     DIFF_pwm_period = 0;
+        //     smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+        //     LOG_ERR("DIFF Period is TOO SMALL!");
+        // }
+        // else {
+        // pwm_set_pulse_dt(&pwm2, pwm2.period*(val_mv+1500)/3000); // set PWM based on ADC value
+        // }
     }else{
         k_event_post(&adc_completion_events, ARRAY_DONE_EVENT);
     }
