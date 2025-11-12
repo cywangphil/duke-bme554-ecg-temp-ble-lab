@@ -3,24 +3,23 @@
 [*] --> INIT
 
 state INIT {
-    INIT_run : Check ADC device ready (adc_vadc.dev).
-    INIT_run : adc_channel_setup_dt(adc_vadc).
-    INIT_run : Check GPIO interface ready (ADC_measure_button.port).
-    INIT_run : Configure pins:
-    INIT_run :  - Buttons
-    INIT_run :  - LEDs
+    INIT_run : Check PWM and ADC devices ready.
+    INIT_run : adc_channel_setup_dt(vadc, vdiff).
+    INIT_run : Configure GPIOs (buttons, LEDs).
     INIT_run : Attach callbacks:
     INIT_run :  - ADC_measure_button_cb
+    INIT_run :  - diff_ADC_button_cb
     INIT_run :  - reset_button_cb
-    INIT_run : On failure -> set state ERROR
 }
 INIT --> IDLE : Successful init
 INIT --> ERROR : Any error
 
 state IDLE {
-    IDLE_run : Wait for ADC_MEASURE_BUTTON_PRESS_EVENT
+    IDLE_run : Wait for ADC_MEASURE_BUTTON_PRESS_EVENT or DIFF_ADC_BUTTON_PRESS_EVENT
 }
 IDLE --> ADC : ADC measure button pressed
+IDLE --> PWMSIN : Diff ADC button pressed
+IDLE --> PWMSS : (only for v3.0.0)
 
 state ADC {
     ADC_entry : ivpump_led = OFF
@@ -57,6 +56,23 @@ state DIFF_ADC {
 
 }
 DIFF_ADC --> IDLE : After measurement complete
+
+state PWMSIN {
+    PWMSIN_entry : Disable ADC + DiffADC button callbacks
+    PWMSIN_entry : Initialize diff_sequence + start timer_adc_timer (5 ms)
+    PWMSIN_run : Wait for ARRAY_DONE_EVENT
+    PWMSIN_run : Log collected buffer + stop timer_adc_timer
+    PWMSIN_exit : Turn off pwm2, re-enable callbacks
+}
+PWMSIN --> IDLE : After ARRAY_DONE_EVENT
+
+state PWMSS {
+    PWMSS_entry : ivpump_led = ON (reference brightness)
+    PWMSS_run : adc_read(vadc) --> val_mv
+    PWMSS_run : Set pwm1 pulse = val_mv/3000 * period
+    PWMSS_run : Return to IDLE
+}
+PWMSS --> IDLE : After PWM update complete
 
 state ERROR {
     ERROR_entry : error_led = ON, ivpump/buzzer = OFF
