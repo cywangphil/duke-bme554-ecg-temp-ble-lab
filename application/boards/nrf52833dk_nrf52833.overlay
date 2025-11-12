@@ -24,7 +24,7 @@
             label = "PWM_CH1";
         };
         pwmch2: pwm_2 {
-            pwms = < &pwm0 1 PWM_USEC(40) PWM_POLARITY_NORMAL>; // 1 - channel
+            pwms = < &pwm0 1 PWM_USEC(40) PWM_POLARITY_INVERTED>; // 1 - channel
             label = "PWM_CH2";
         };
     };

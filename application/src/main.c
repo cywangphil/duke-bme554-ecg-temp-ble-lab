@@ -87,9 +87,6 @@ K_TIMER_DEFINE(single_sample_ten_timer, single_sample_ten_timer_handler, NULL);
 K_TIMER_DEFINE(single_sample_ninety_timer, single_sample_ninety_timer_handler, NULL);
 
 K_TIMER_DEFINE(timer_adc_timer, timer_adc_handler, NULL);
-static int timer_adc_sample_index = 0;  // Current sample index
-static bool timer_adc_complete = false;  // Flag when sampling done
-static int64_t timer_adc_start_time = 0;  // For timing measurements
 
 void heartbeat_thread(void *, void *, void *); // defining thread_fn for heartbeat_thread
 K_THREAD_DEFINE(heartbeat_thread_id, 1024, heartbeat_thread, NULL, NULL, NULL, 5, 0, 0);
@@ -385,6 +382,7 @@ static void pwm_sin_run(void *o)
     uint32_t DIFF_ADC_EVENTS = k_event_wait(&adc_completion_events, ARRAY_DONE_EVENT, true, K_FOREVER);
 
     if (DIFF_ADC_EVENTS & ARRAY_DONE_EVENT) {
+        LOG_INF("DIFF ADC data collection complete.");
         LOG_HEXDUMP_INF(buff_array, sizeof(buff_array), "Timer DIFF ADC data:");
         k_timer_stop(&timer_adc_timer);
         smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
