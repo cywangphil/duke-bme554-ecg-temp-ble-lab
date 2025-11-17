@@ -482,10 +482,10 @@ void heartbeat_thread(void *, void *, void *) // defining thread_fn for heartbea
     while (1) {
         gpio_pin_set_dt(&heartbeat_led, 1);  // ON
         // LOG_INF("Heartbeat LED ON.");  // logging module output
-        k_msleep(250);
+        k_msleep(500);
         gpio_pin_set_dt(&heartbeat_led, 0);  // OFF
         // LOG_INF("Heartbeat LED OFF.");  // logging module output
-        k_msleep(750);
+        k_msleep(500);
         // do something periodically
     }
 }
