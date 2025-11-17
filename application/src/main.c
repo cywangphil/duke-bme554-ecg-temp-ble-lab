@@ -49,7 +49,7 @@ static const struct adc_dt_spec adc_vdiff = ADC_DT_SPEC_GET_BY_ALIAS(vadc1);
 const struct gpio_dt_spec ADC_measure_button = GPIO_DT_SPEC_GET(DT_ALIAS(adcmeasurebutton), gpios);
 const struct gpio_dt_spec reset_button = GPIO_DT_SPEC_GET(DT_ALIAS(resetbutton), gpios);
 const struct gpio_dt_spec diff_ADC_button = GPIO_DT_SPEC_GET(DT_ALIAS(diffadcbutton), gpios);
-// const struct gpio_dt_spec freq_down_button = GPIO_DT_SPEC_GET(DT_ALIAS(freqdownbutton), gpios);
+const struct gpio_dt_spec freq_down_button = GPIO_DT_SPEC_GET(DT_ALIAS(freqdownbutton), gpios);
 
 const struct gpio_dt_spec heartbeat_led = GPIO_DT_SPEC_GET(DT_ALIAS(heartbeat), gpios);
 const struct gpio_dt_spec ivpump_led = GPIO_DT_SPEC_GET(DT_ALIAS(ivpump), gpios);
@@ -60,13 +60,13 @@ const struct gpio_dt_spec error_led = GPIO_DT_SPEC_GET(DT_ALIAS(error), gpios);
 void ADC_measure_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
 void reset_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
 void diff_ADC_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
-// void freq_down_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
+void freq_down_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
 
 // initialize GPIO Callback Structs
 static struct gpio_callback ADC_measure_button_cb;  // example; need one per callback (button)  
 static struct gpio_callback reset_button_cb;  // example; need one per callback (button)
 static struct gpio_callback diff_ADC_button_cb;  // example; need one per callback (button)  
-// static struct gpio_callback freq_down_button_cb;  // example; need one per callback (button)
+static struct gpio_callback freq_down_button_cb;  // example; need one per callback (button)
 
 // define timers
 // void heartbeat_timer_handler(struct k_timer *heartbeat_timer);
@@ -116,7 +116,7 @@ struct adc_sequence diff_sequence = {
 static const struct smf_state states[];
 
 /* List of states */
-enum state {INIT, ADC, DIFFADC, PWMSIN, PWMSS, IDLE, ERROR};
+enum state {INIT, IDLE, ERROR};
 
 /* User defined object */
 struct s_object {
@@ -173,14 +173,12 @@ static void init_run(void *o)
     return; // -1;
     }
 
-    // set the PWM duty cycle (pulse length)
-    // err = pwm_set_pulse_dt(&pwm1, pwm1.period/2); // 50% duty cycle (be careful with integer division)
-    // if (err) {
-    //     LOG_ERR("Could not set pwm1 driver.");
-    //     smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
-    //     // change to an ERROR state
-    // }
-    
+    if (!device_is_ready(pwm2.dev))  {
+    LOG_ERR("PWM device %s is not ready.", pwm2.dev->name);
+    smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+    return; // -1;
+    }
+
     /* Check that the ADC interface is ready */
     if (!device_is_ready(adc_vadc.dev)) {
         LOG_ERR("ADC controller device(s) not ready");
@@ -233,11 +231,11 @@ static void init_run(void *o)
         LOG_ERR("Cannot configure diff ADC button.");
         return; // err;
     }
-    // err = gpio_pin_configure_dt(&freq_down_button, GPIO_INPUT);
-    // if (err < 0) {
-    //     LOG_ERR("Cannot configure freq down button.");
-    //     return; // err;
-    // }
+    err = gpio_pin_configure_dt(&freq_down_button, GPIO_INPUT);
+    if (err < 0) {
+        LOG_ERR("Cannot configure freq down button.");
+        return; // err;
+    }
 
     err = gpio_pin_configure_dt(&heartbeat_led, GPIO_OUTPUT_ACTIVE);
     if (err < 0) {
@@ -280,10 +278,10 @@ static void init_run(void *o)
     if (err < 0) {
         LOG_ERR("Cannot attach callback to diff ADC button.");
     }
-    // err = gpio_pin_interrupt_configure_dt(&freq_down_button, GPIO_INT_EDGE_TO_ACTIVE); 
-    // if (err < 0) {
-    //     LOG_ERR("Cannot attach callback to freq down button.");
-    //}
+    err = gpio_pin_interrupt_configure_dt(&freq_down_button, GPIO_INT_EDGE_TO_ACTIVE); 
+    if (err < 0) {
+        LOG_ERR("Cannot attach callback to freq down button.");
+    }
     // populate CB struct with information about the CB function and pin
     // Reset button could be in init
     // whenever we need to reenable a button after disableing (when we reenter blink state)
@@ -296,7 +294,7 @@ static void init_run(void *o)
     gpio_init_callback(&diff_ADC_button_cb, diff_ADC_button_callback, BIT(diff_ADC_button.pin)); // associate callback with GPIO pin
     gpio_add_callback_dt(&diff_ADC_button, &diff_ADC_button_cb);
 
-    // gpio_init_callback(&freq_down_button_cb, freq_down_button_callback, BIT(freq_down_button.pin)); // associate callback with GPIO pin
+    gpio_init_callback(&freq_down_button_cb, freq_down_button_callback, BIT(freq_down_button.pin)); // associate callback with GPIO pin
 
     // state = BLINK_ENTRY;  // transition to the next state
 
@@ -308,265 +306,15 @@ static void idle_run(void *o)
     // stay in idle until ADC read button is pressed
     uint32_t events = k_event_wait(&button_events, ADC_MEASURE_BUTTON_PRESS_EVENT | DIFF_ADC_BUTTON_PRESS_EVENT, true, K_FOREVER);
  
-    if (events & ADC_MEASURE_BUTTON_PRESS_EVENT) {
-        LOG_INF("ADC read button event detected in IDLE state.");  // logging module output
-        smf_set_state(SMF_CTX(&s_obj), &states[ADC]);
-    }
-
-    if (events & DIFF_ADC_BUTTON_PRESS_EVENT) {
-        // LOG_INF("Diff ADC read button event detected in IDLE state.");  // logging module output
-        smf_set_state(SMF_CTX(&s_obj), &states[PWMSIN]);
-    }
-}
-
-static void pwm_ss_entry(void *o)
-{
-    gpio_pin_set_dt(&ivpump_led, 1);  // turn on ivpump LED to reference brightness
-}
-
-static void pwm_ss_run(void *o)
-{
-    struct adc_sequence sequence = {
-        .buffer = &buf,
-        .buffer_size = sizeof(buf),
-    };
-
-    LOG_INF("Measuring %s (channel %d)... ", adc_vadc.dev->name, adc_vadc.channel_id);
-    (void)adc_sequence_init_dt(&adc_vadc, &sequence);
-    
-    int ret = adc_read(adc_vadc.dev, &sequence);
-    if (ret < 0) {
-        LOG_ERR("Could not read (%d)", ret);
-        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
-        return;
-    }
-
-    int32_t val_mv = buf;
-    ret = adc_raw_to_millivolts_dt(&adc_vadc, &val_mv);
-    if (ret < 0) {
-        LOG_ERR("Buffer cannot be converted to mV; returning raw buffer value.");
-    } else {
-        LOG_INF("ADC Value (mV): %d", val_mv);
-    }
-
-    if (val_mv < 0) val_mv = 0;
-    if (val_mv > 3000) val_mv = 3000;
-    uint32_t pulse_ns = ((uint64_t)val_mv * pwm1.period) / 3000;
-    uint32_t duty_percent = (val_mv * 100) / 3000;
-
-    LOG_INF("Setting PWM: %d mV -> %u%% duty cycle (%u ns)", val_mv, duty_percent, pulse_ns);
-    
-    ret = pwm_set_pulse_dt(&pwm1, pulse_ns); // 50% duty cycle (be careful with integer division)
-    // printf("PWM period: %d ns\n", pwm1.period);
-    if (ret) {
-        LOG_ERR("Could not set pwm1 driver.");
-        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
-        // change to an ERROR state
-    }
-    smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
-}
-
-static void pwm_sin_entry(void *o)
-{
-    gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED to indicate ADC measurement state
-    gpio_remove_callback_dt(&ADC_measure_button, &ADC_measure_button_cb); // disable ADC read button to avoid multiple presses during ADC read
-    gpio_remove_callback_dt(&diff_ADC_button, &diff_ADC_button_cb); // disable diff ADC read button to avoid multiple presses during ADC read
-
-    (void)adc_sequence_init_dt(&adc_vdiff, &diff_sequence);
-
-    arr_idx = 0;
-    k_timer_start(&timer_adc_timer, K_MSEC(5), K_MSEC(5));
-}
-
-static void pwm_sin_run(void *o)
-{
-    uint32_t DIFF_ADC_EVENTS = k_event_wait(&adc_completion_events, ARRAY_DONE_EVENT, true, K_FOREVER);
-
-    if (DIFF_ADC_EVENTS & ARRAY_DONE_EVENT) {
-        LOG_INF("DIFF ADC data collection complete.");
-        LOG_HEXDUMP_INF(buff_array, sizeof(buff_array), "Timer DIFF ADC data:");
-        k_timer_stop(&timer_adc_timer);
-        smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
-    }
-}
-
-static void pwm_sin_exit(void *o)
-{
-    pwm_set_pulse_dt(&pwm2, 0); // turn off PWM output
-    gpio_add_callback_dt(&ADC_measure_button, &ADC_measure_button_cb); // re-enable ADC read button callback
-    gpio_add_callback_dt(&diff_ADC_button, &diff_ADC_button_cb); // re-enable diff ADC read button callback
-}
-
-static void diff_ADC_measure_entry(void *o)
-{
-    gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED to indicate ADC measurement state
-    gpio_remove_callback_dt(&ADC_measure_button, &ADC_measure_button_cb); // disable ADC read button to avoid multiple presses during ADC read
-    gpio_remove_callback_dt(&diff_ADC_button, &diff_ADC_button_cb); // disable diff ADC read button to avoid multiple presses during ADC read
-}
-
-static void diff_ADC_measure_run(void *o)
-{
-    // int32_t val_mv[BUFFER_ARRAY_LEN];  //note that adc_raw_to_millivolts_dt() takes a int32_t* to modify the value in place
-
-    // callbackcount = 0; // reset callback count
-    struct adc_sequence_options diff_options = {
-            .extra_samplings = BUFFER_ARRAY_LEN - 1,  // -1 b/c first sample is already in the buffer
-            .interval_us = 5000,  // 100 us between samples
-            .callback = async_adc_callback,  // called after each sample is collected
-    };
-
-    struct adc_sequence diff_sequence = {
-            .options = &diff_options,  // add the options to the sequence
-            .buffer = &diff_buf,  // buf is now a pointer to the first index of an array
-            .buffer_size = sizeof(diff_buf),  // need to specify the size of the buffer array in bytes
-
-            /*  If the buffer is not global or local in scope, the buffer (array) name will just be a pointer to 
-                the first element of the array!  The buffer_size will need to be calculated as the product of the 
-                size (in bytes) of this first index and the length of the array (number of indices in the array)
-
-            .buffer_size = BUFFER_ARRAY_LEN * sizeof(buf),  // non-global/local array scope
-            */
-
-    };
-    
-    // LOG_INF("Starting async ADC measurement on %s (channel %d)... ", adc_vdiff.dev->name, adc_vdiff.channel_id);
-
-    (void)adc_sequence_init_dt(&adc_vdiff, &diff_sequence);
-    k_poll_signal_init(&async_adc_signal);
-
-    int ret;
-    ret = adc_read_async(adc_vdiff.dev, &diff_sequence, &async_adc_signal);
-    if (ret < 0) {
-        LOG_ERR("Could not start ADC async read (%d)", ret);
-        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
-    } else {
-        // LOG_INF("ADC async read started successfully.");
-    }
-
-    ret = k_poll(&async_adc_event, 1, K_MSEC(3000));  // wait up to 3 seconds for ADC read to complete
-
-    if (ret == 0) {
-        if (async_adc_event.state == K_POLL_STATE_SIGNALED) {
-            LOG_INF("ADC sequence completed successfully");
-            
-            int signal_result; // 0 = success, negative = error code
-            k_poll_signal_check(&async_adc_signal, &signal_result, &ret);
-            
-            if (ret < 0) {
-                LOG_ERR("ADC sequence failed with error: %d", ret);
-                smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
-                return;
-            }
-        } else {
-            LOG_ERR("Unexpected poll state: %d", async_adc_event.state);
-            smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
-            return;
-        }
-    } else if (ret == -EAGAIN) {
-        LOG_ERR("ADC sequence timeout after 3 seconds");
-        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
-        return;
-    } else {
-        LOG_ERR("k_poll error: %d", ret);
-        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
-        return;
-    }
-
-    k_poll_signal_reset(&async_adc_signal);
-    async_adc_event.state = K_POLL_STATE_NOT_READY;
-
-    int num_cycles = calc_cycles(diff_buf, BUFFER_ARRAY_LEN);
-    LOG_INF("Number of cycles detected: %d", num_cycles);
-    if (num_cycles > 0) {
-        int total_time_ms = BUFFER_ARRAY_LEN * 5;  // 5ms per sample
-        int freq_x100 = (num_cycles * 100000) / total_time_ms;
-        LOG_INF("Calculated frequency: %d.%02d Hz", freq_x100 / 100, freq_x100 % 100);
-    } else {
-        LOG_INF("No cycles detected; cannot calculate frequency.");
-    }
-
-    // // Conversion from raw ADC values to mV
-    // for (int i = 0; i < BUFFER_ARRAY_LEN; i++) {
-    //     val_mv[i] = diff_buf[i];  // val_mv is now the raw ADC value
-    //     ret = adc_raw_to_millivolts_dt(&adc_vdiff, &val_mv[i]); // remember that the vadc struct containts all the DT parameters
-    //     // val_mv now contains the ADC value in millivolts
-    //     // add in some error checking
-    //     if (ret < 0) {
-    //         LOG_ERR("Buffer cannot be converted to mV; returning raw buffer value.");
-    //     } else {
-    //         LOG_INF("Diff ADC Sample %d (mV): %d", i, val_mv[i]);
-    //     }
+    // if (events & ADC_MEASURE_BUTTON_PRESS_EVENT) {
+    //     LOG_INF("ADC read button event detected in IDLE state.");  // logging module output
+    //     smf_set_state(SMF_CTX(&s_obj), &states[ADC]);
     // }
 
-    // Hexdump
-    LOG_HEXDUMP_INF(&diff_buf, sizeof(diff_buf), "Diff ADC Raw Buffer Hexdump:"); // pointer?
-    // BUFFER_ARRAY_LEN*sizeof(diff_buf);
-
-    smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
-
-}
-
-static void diff_ADC_measure_exit(void *o)
-{
-    gpio_add_callback_dt(&ADC_measure_button, &ADC_measure_button_cb); // re-enable ADC read button callback
-    gpio_add_callback_dt(&diff_ADC_button, &diff_ADC_button_cb); // re-enable diff ADC read button callback
-}
-
-static void ADC_measure_entry(void *o)
-{
-    gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED to indicate ADC measurement state
-    gpio_remove_callback_dt(&ADC_measure_button, &ADC_measure_button_cb); // disable ADC read button to avoid multiple presses during ADC read
-    gpio_remove_callback_dt(&diff_ADC_button, &diff_ADC_button_cb); // disable diff ADC read button to avoid multiple presses during ADC read
-}
-
-static void ADC_measure_run(void *o)
-{
-    struct adc_sequence sequence = {
-        .buffer = &buf,
-        .buffer_size = sizeof(buf), // bytes
-    };
-
-    LOG_INF("Measuring %s (channel %d)... ", adc_vadc.dev->name, adc_vadc.channel_id);
-
-    (void)adc_sequence_init_dt(&adc_vadc, &sequence);
-
-    int ret;
-    ret = adc_read(adc_vadc.dev, &sequence);
-    if (ret < 0) {
-        LOG_ERR("Could not read (%d)", ret);
-    } else {
-        LOG_DBG("Raw ADC Buffer: %d", buf);
-    }
-
-    int32_t val_mv;  //note that adc_raw_to_millivolts_dt() takes a int32_t* to modify the value in place
-    val_mv = buf;  // val_mv is now the raw ADC value
-    ret = adc_raw_to_millivolts_dt(&adc_vadc, &val_mv); // remember that the vadc struct containts all the DT parameters
-    // val_mv now contains the ADC value in millivolts
-    // add in some error checking
-    if (ret < 0) {
-        LOG_ERR("Buffer cannot be converted to mV; returning raw buffer value.");
-    } else {
-        LOG_INF("ADC Value (mV): %d", val_mv);
-    }
-
-    float blink_rate_hz = ((float)val_mv*4/3000) + 1; // map 0-3000 mV to 1-5 Hz
-    float blink_interval_ms = 1000/(float)blink_rate_hz; // calculate interval time in ms
-    on_period_ms = blink_interval_ms*0.1;
-    off_period_ms = blink_interval_ms*0.9;
-
-    k_timer_start(&single_sample_ninety_timer, K_MSEC(off_period_ms), K_NO_WAIT);
-    off_start_time = k_uptime_get();  // get the current time in milliseconds
-    k_timer_start(&five_S_timer, K_MSEC(BLINK_TIME_SINGLE_SAMPLE_MS), K_NO_WAIT);
-    five_S_period_start_time = k_uptime_get();  // get the current time in milliseconds
-
-    smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
-
-}
-
-static void ADC_measure_exit(void *o)
-{
-    gpio_add_callback_dt(&ADC_measure_button, &ADC_measure_button_cb); // re-enable ADC read button callback
-    gpio_add_callback_dt(&diff_ADC_button, &diff_ADC_button_cb); // re-enable diff ADC read button callback
+    // if (events & DIFF_ADC_BUTTON_PRESS_EVENT) {
+    //     // LOG_INF("Diff ADC read button event detected in IDLE state.");  // logging module output
+    //     smf_set_state(SMF_CTX(&s_obj), &states[PWMSIN]);
+    // }
 }
 
 static void error_entry(void *o)
@@ -600,10 +348,10 @@ static void error_exit(void *o)
 static const struct smf_state states[] = {
         [INIT] = SMF_CREATE_STATE(NULL, init_run, NULL, NULL, NULL),
         [IDLE] = SMF_CREATE_STATE(NULL, idle_run, NULL, NULL, NULL),
-        [ADC] = SMF_CREATE_STATE(ADC_measure_entry, ADC_measure_run, ADC_measure_exit, NULL, NULL),
-        [DIFFADC] = SMF_CREATE_STATE(diff_ADC_measure_entry, diff_ADC_measure_run, diff_ADC_measure_exit, NULL, NULL),
-        [PWMSIN] = SMF_CREATE_STATE(pwm_sin_entry, pwm_sin_run, pwm_sin_exit, NULL, NULL),
-        [PWMSS] = SMF_CREATE_STATE(pwm_ss_entry, pwm_ss_run, NULL, NULL, NULL),  
+        // [ADC] = SMF_CREATE_STATE(ADC_measure_entry, ADC_measure_run, ADC_measure_exit, NULL, NULL),
+        // [DIFFADC] = SMF_CREATE_STATE(diff_ADC_measure_entry, diff_ADC_measure_run, diff_ADC_measure_exit, NULL, NULL),
+        // [PWMSIN] = SMF_CREATE_STATE(pwm_sin_entry, pwm_sin_run, pwm_sin_exit, NULL, NULL),
+        // [PWMSS] = SMF_CREATE_STATE(pwm_ss_entry, pwm_ss_run, NULL, NULL, NULL),  
 
         // [SLEEP] = SMF_CREATE_STATE(sleep_entry, sleep_run, sleep_exit, NULL, NULL),
         [ERROR] = SMF_CREATE_STATE(error_entry, error_run, error_exit, NULL, NULL),
@@ -659,13 +407,13 @@ void diff_ADC_button_callback(const struct device *dev, struct gpio_callback *cb
                              // we can also use actual system kernel event flags, but this is simpler (for now)
 }
 
-// void freq_down_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
-// {
-//     k_event_post(&button_events, FREQ_DOWN_BUTTON_PRESS_EVENT);
-//     LOG_INF("Frequency down button pressed.");  // logging module output 
-//     // sleep_button_event = 1;  // conditional statement in main() can now do something based on the event detection
-//                              // we can also use actual system kernel event flags, but this is simpler (for now)
-// }
+void freq_down_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
+{
+    k_event_post(&button_events, FREQ_DOWN_BUTTON_PRESS_EVENT);
+    LOG_INF("Frequency down button pressed.");  // logging module output 
+    // sleep_button_event = 1;  // conditional statement in main() can now do something based on the event detection
+                             // we can also use actual system kernel event flags, but this is simpler (for now)
+}
 
 // void blink_timer_handler(struct k_timer *blink_timer){
 //     gpio_pin_toggle_dt(&ivpump_led);
