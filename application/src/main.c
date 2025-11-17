@@ -304,7 +304,7 @@ static void init_run(void *o)
 static void idle_run(void *o)
 {
     // stay in idle until ADC read button is pressed
-    uint32_t events = k_event_wait(&button_events, ADC_MEASURE_BUTTON_PRESS_EVENT | DIFF_ADC_BUTTON_PRESS_EVENT, true, K_FOREVER);
+    uint32_t events = k_event_wait(&button_events, ADC_MEASURE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | DIFF_ADC_BUTTON_PRESS_EVENT | FREQ_DOWN_BUTTON_PRESS_EVENT, true, K_FOREVER);
  
     // if (events & ADC_MEASURE_BUTTON_PRESS_EVENT) {
     //     LOG_INF("ADC read button event detected in IDLE state.");  // logging module output
