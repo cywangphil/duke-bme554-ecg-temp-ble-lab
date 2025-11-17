@@ -6,6 +6,7 @@
 #include <zephyr/drivers/adc.h> // CONFIG_ADC=y
 #include <zephyr/drivers/pwm.h> // CONFIG_PWM=y
 #include <zephyr/smf.h> // CONFIG_SMF=y
+#include <zephyr/drivers/sensor.h>  // prf.conf -> CONFIG_SENSOR=y
 
 #include "calc_cycles.h"
 
