@@ -116,7 +116,7 @@ struct adc_sequence diff_sequence = {
 static const struct smf_state states[];
 
 /* List of states */
-enum state {INIT, IDLE, ERROR};
+enum state {INIT, IDLE, TEMPMEASURE, ERROR};
 
 /* User defined object */
 struct s_object {
@@ -295,7 +295,7 @@ static void init_run(void *o)
     gpio_add_callback_dt(&diff_ADC_button, &diff_ADC_button_cb);
 
     gpio_init_callback(&freq_down_button_cb, freq_down_button_callback, BIT(freq_down_button.pin)); // associate callback with GPIO pin
-
+    gpio_add_callback_dt(&freq_down_button, &freq_down_button_cb);
     // state = BLINK_ENTRY;  // transition to the next state
 
     smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);              
@@ -315,6 +315,11 @@ static void idle_run(void *o)
     //     // LOG_INF("Diff ADC read button event detected in IDLE state.");  // logging module output
     //     smf_set_state(SMF_CTX(&s_obj), &states[PWMSIN]);
     // }
+}
+
+static void temp_measure_run(void *o)
+{
+    
 }
 
 static void error_entry(void *o)
@@ -348,6 +353,7 @@ static void error_exit(void *o)
 static const struct smf_state states[] = {
         [INIT] = SMF_CREATE_STATE(NULL, init_run, NULL, NULL, NULL),
         [IDLE] = SMF_CREATE_STATE(NULL, idle_run, NULL, NULL, NULL),
+        [TEMPMEASURE] = SMF_CREATE_STATE(NULL, temp_measure_run, NULL, NULL, NULL),
         // [ADC] = SMF_CREATE_STATE(ADC_measure_entry, ADC_measure_run, ADC_measure_exit, NULL, NULL),
         // [DIFFADC] = SMF_CREATE_STATE(diff_ADC_measure_entry, diff_ADC_measure_run, diff_ADC_measure_exit, NULL, NULL),
         // [PWMSIN] = SMF_CREATE_STATE(pwm_sin_entry, pwm_sin_run, pwm_sin_exit, NULL, NULL),
