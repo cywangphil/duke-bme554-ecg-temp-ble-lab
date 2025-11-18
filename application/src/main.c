@@ -79,6 +79,7 @@ void five_S_timer_handler(struct k_timer *five_S_timer);
 void single_sample_ten_timer_handler(struct k_timer *timer_work);
 void single_sample_ninety_timer_handler(struct k_timer *timer_work);
 void timer_adc_handler(struct k_timer *timer_adc_timer);
+void error_blink_timer_handler(struct k_timer *timer);
 // void blink_timer_work_handler(struct k_work *timer_work);
 
 // K_TIMER_DEFINE(heartbeat_timer, heartbeat_timer_handler, heartbeat_timer_stop);
@@ -88,6 +89,8 @@ K_TIMER_DEFINE(single_sample_ten_timer, single_sample_ten_timer_handler, NULL);
 K_TIMER_DEFINE(single_sample_ninety_timer, single_sample_ninety_timer_handler, NULL);
 
 K_TIMER_DEFINE(timer_adc_timer, timer_adc_handler, NULL);
+
+K_TIMER_DEFINE(error_blink_timer, error_blink_timer_handler, NULL);
 
 void heartbeat_thread(void *, void *, void *); // defining thread_fn for heartbeat_thread
 K_THREAD_DEFINE(heartbeat_thread_id, 1024, heartbeat_thread, NULL, NULL, NULL, 5, 0, 0);
@@ -325,13 +328,14 @@ static void temp_measure_run(void *o)
 static void error_entry(void *o)
 {
     LOG_ERR("Entering error state!");  // logging module output
-    gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED
-    gpio_pin_set_dt(&buzzer_led, 0);  // turn off buz
+    gpio_pin_set_dt(&ivpump_led, 1);  // turn on ivpump LED
+    gpio_pin_set_dt(&buzzer_led, 1);  // turn on buz
     gpio_pin_set_dt(&error_led, 1);  // turn on error LED
 }
 
 static void error_run(void *o)
 {
+    k_timer_start(&error_blink_timer, K_MSEC(250), K_MSEC(250));
     uint32_t events = k_event_wait(&button_events, RESET_BUTTON_PRESS_EVENT , true, K_FOREVER);
  
     if (events & RESET_BUTTON_PRESS_EVENT) {
@@ -344,9 +348,10 @@ static void error_run(void *o)
 
 static void error_exit(void *o)
 {
+    k_timer_stop(&error_blink_timer);
     gpio_pin_set_dt(&error_led, 0);  // turn off error LED
-    // gpio_pin_set_dt(&ivpump_led, 1);  // turn off ivpump LED
-    // gpio_pin_set_dt(&buzzer_led, 0);  // turn off buz
+    gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED
+    gpio_pin_set_dt(&buzzer_led, 0);  // turn off buz
     
 }
 
@@ -481,6 +486,13 @@ void timer_adc_handler(struct k_timer *timer)
     }else{
         k_event_post(&adc_completion_events, ARRAY_DONE_EVENT);
     }
+}
+
+void error_blink_timer_handler(struct k_timer *timer)
+{
+    gpio_pin_toggle_dt(&error_led);
+    gpio_pin_toggle_dt(&buzzer_led);
+    gpio_pin_toggle_dt(&ivpump_led);
 }
 
 void heartbeat_thread(void *, void *, void *) // defining thread_fn for heartbeat_thread
