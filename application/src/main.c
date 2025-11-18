@@ -327,15 +327,17 @@ static void temp_measure_run(void *o)
 
 static void error_entry(void *o)
 {
+    k_thread_suspend(heartbeat_thread_id);
     LOG_ERR("Entering error state!");  // logging module output
     gpio_pin_set_dt(&ivpump_led, 1);  // turn on ivpump LED
     gpio_pin_set_dt(&buzzer_led, 1);  // turn on buz
     gpio_pin_set_dt(&error_led, 1);  // turn on error LED
+    gpio_pin_set_dt(&heartbeat_led, 1);  // turn on heartbeat LED
 }
 
 static void error_run(void *o)
 {
-    k_timer_start(&error_blink_timer, K_MSEC(500), K_MSEC(500));
+    k_timer_start(&error_blink_timer, K_MSEC(250), K_MSEC(250));
     uint32_t events = k_event_wait(&button_events, RESET_BUTTON_PRESS_EVENT , true, K_FOREVER);
  
     if (events & RESET_BUTTON_PRESS_EVENT) {
@@ -352,6 +354,8 @@ static void error_exit(void *o)
     gpio_pin_set_dt(&error_led, 0);  // turn off error LED
     gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED
     gpio_pin_set_dt(&buzzer_led, 0);  // turn off bug    
+    gpio_pin_set_dt(&heartbeat_led, 0);  // turn off heartbeat LED
+    k_thread_resume(heartbeat_thread_id);
 }
 
 static const struct smf_state states[] = {
@@ -492,6 +496,7 @@ void error_blink_timer_handler(struct k_timer *timer)
     gpio_pin_toggle_dt(&error_led);
     gpio_pin_toggle_dt(&buzzer_led);
     gpio_pin_toggle_dt(&ivpump_led);
+    gpio_pin_toggle_dt(&heartbeat_led);
 }
 
 void heartbeat_thread(void *, void *, void *) // defining thread_fn for heartbeat_thread
