@@ -311,13 +311,13 @@ static void idle_run(void *o)
  
     // if (events & ADC_MEASURE_BUTTON_PRESS_EVENT) {
     //     LOG_INF("ADC read button event detected in IDLE state.");  // logging module output
-    //     smf_set_state(SMF_CTX(&s_obj), &states[ADC]);
+    //     smf_set_state(SMF_CTX(&s_obj), &states[]);
     // }
 
-    // if (events & DIFF_ADC_BUTTON_PRESS_EVENT) {
-    //     // LOG_INF("Diff ADC read button event detected in IDLE state.");  // logging module output
-    //     smf_set_state(SMF_CTX(&s_obj), &states[PWMSIN]);
-    // }
+    if (events & DIFF_ADC_BUTTON_PRESS_EVENT) {
+        // LOG_INF("Diff ADC read button event detected in IDLE state.");  // logging module output
+        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+    }
 }
 
 static void temp_measure_run(void *o)
@@ -335,7 +335,7 @@ static void error_entry(void *o)
 
 static void error_run(void *o)
 {
-    k_timer_start(&error_blink_timer, K_MSEC(250), K_MSEC(250));
+    k_timer_start(&error_blink_timer, K_MSEC(500), K_MSEC(500));
     uint32_t events = k_event_wait(&button_events, RESET_BUTTON_PRESS_EVENT , true, K_FOREVER);
  
     if (events & RESET_BUTTON_PRESS_EVENT) {
@@ -351,8 +351,7 @@ static void error_exit(void *o)
     k_timer_stop(&error_blink_timer);
     gpio_pin_set_dt(&error_led, 0);  // turn off error LED
     gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED
-    gpio_pin_set_dt(&buzzer_led, 0);  // turn off buz
-    
+    gpio_pin_set_dt(&buzzer_led, 0);  // turn off bug    
 }
 
 static const struct smf_state states[] = {
