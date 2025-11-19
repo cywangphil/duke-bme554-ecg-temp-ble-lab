@@ -105,9 +105,9 @@ K_THREAD_DEFINE(heartbeat_thread_id, 1024, heartbeat_thread, NULL, NULL, NULL, 5
 K_EVENT_DEFINE(button_events);
 
 #define RETURN_TO_IDLE_BUTTON_PRESS_EVENT BIT(0)
-#define RESET_BUTTON_PRESS_EVENT BIT(1)
-#define TEMP_MEASURE_BUTTON_PRESS_EVENT BIT(2)
-#define ECG_BUTTON_PRESS_EVENT BIT(3)
+#define TEMP_MEASURE_BUTTON_PRESS_EVENT BIT(1)
+#define ECG_BUTTON_PRESS_EVENT BIT(2)
+#define RESET_BUTTON_PRESS_EVENT BIT(3)
 
 K_EVENT_DEFINE(adc_completion_events);
 #define ARRAY_DONE_EVENT BIT(4)
@@ -125,7 +125,7 @@ struct adc_sequence diff_sequence = {
 static const struct smf_state states[];
 
 /* List of states */
-enum state {INIT, IDLE, TEMPMEASURE, ERROR};
+enum state {INIT, IDLE, TEMPMEASURE, ECG, ERROR};
 
 /* User defined object */
 struct s_object {
@@ -337,8 +337,13 @@ static void idle_run(void *o)
     // }
 
     if (events & TEMP_MEASURE_BUTTON_PRESS_EVENT) {
-        // LOG_INF("Diff ADC read button event detected in IDLE state.");  // logging module output
+        LOG_INF("Temp measure button event detected in IDLE state.");  // logging module output
         smf_set_state(SMF_CTX(&s_obj), &states[TEMPMEASURE]);
+    }
+
+    if (events & ECG_BUTTON_PRESS_EVENT) {
+        LOG_INF("ECG button event detected in IDLE state.");  // logging module output
+        smf_set_state(SMF_CTX(&s_obj), &states[ECG]);
     }
 }
 
@@ -395,12 +400,7 @@ static const struct smf_state states[] = {
         [INIT] = SMF_CREATE_STATE(NULL, init_run, NULL, NULL, NULL),
         [IDLE] = SMF_CREATE_STATE(idle_entry, idle_run, NULL, NULL, NULL),
         [TEMPMEASURE] = SMF_CREATE_STATE(NULL, temp_measure_run, NULL, NULL, NULL),
-        // [ADC] = SMF_CREATE_STATE(ADC_measure_entry, ADC_measure_run, ADC_measure_exit, NULL, NULL),
-        // [DIFFADC] = SMF_CREATE_STATE(diff_ADC_measure_entry, diff_ADC_measure_run, diff_ADC_measure_exit, NULL, NULL),
-        // [PWMSIN] = SMF_CREATE_STATE(pwm_sin_entry, pwm_sin_run, pwm_sin_exit, NULL, NULL),
-        // [PWMSS] = SMF_CREATE_STATE(pwm_ss_entry, pwm_ss_run, NULL, NULL, NULL),  
-
-        // [SLEEP] = SMF_CREATE_STATE(sleep_entry, sleep_run, sleep_exit, NULL, NULL),
+        [ECG] = SMF_CREATE_STATE(NULL, NULL, NULL, NULL, NULL),
         [ERROR] = SMF_CREATE_STATE(error_entry, error_run, error_exit, NULL, NULL),
 };
 
