@@ -27,6 +27,8 @@ int read_temperature_sensor(const struct device *temp_sensor, float *temperature
 const struct device *const temp_sensor = DEVICE_DT_GET_ONE(jedec_jc_42_4_temp);
 static float temperature_degC;
 
+int in_ecg_mode = 0; // flag to indicate if in ECG mode
+
 // define structs based on DT aliases
 static const struct pwm_dt_spec pwm1 = PWM_DT_SPEC_GET(DT_ALIAS(pwm1)); // pointer (?)
 static const struct pwm_dt_spec pwm2 = PWM_DT_SPEC_GET(DT_ALIAS(pwm2));
@@ -360,7 +362,11 @@ static void temp_measure_run(void *o)
         
         // make sure CONFIG_CBPRINTF_FP_SUPPORT=y is set in `prf.conf` for float support
         LOG_INF("Temperature: %f", (double)temperature_degC);
-        k_msleep(MEASUREMENT_DELAY_MS);
+        if (in_ecg_mode) {
+            smf_set_state(SMF_CTX(&s_obj), &states[ECG]);
+        } else {
+            smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+        }
 }
 
 static void error_entry(void *o)
