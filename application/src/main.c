@@ -20,6 +20,12 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_DBG);
 #define FREQ_UP_INC_HZ 1
 #define FREQ_DOWN_INC_HZ 1
 #define BLINK_TIME_SINGLE_SAMPLE_MS 5000
+#define MEASUREMENT_DELAY_MS 1000 // delay between temperature measurements
+
+// Temp Sensor parameters
+int read_temperature_sensor(const struct device *temp_sensor, float *temperature_degC);
+const struct device *const temp_sensor = DEVICE_DT_GET_ONE(jedec_jc_42_4_temp);
+static float temperature_degC;
 
 // define structs based on DT aliases
 static const struct pwm_dt_spec pwm1 = PWM_DT_SPEC_GET(DT_ALIAS(pwm1)); // pointer (?)
@@ -205,7 +211,18 @@ static void init_run(void *o)
     err = adc_channel_setup_dt(&adc_vdiff);
     if (err < 0) {
         LOG_ERR("Could not setup ADC channel (%d)", err);
+        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
         return; // err;
+    }
+
+    // check that the temperature sensor is ready
+    if (!device_is_ready(temp_sensor)) {
+        LOG_ERR("Temperature sensor %s is not ready", temp_sensor->name);
+        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+        return; // -1;
+    }
+    else {
+        LOG_INF("Temperature sensor %s is ready", temp_sensor->name);
     }
 
     // int ret;
@@ -304,6 +321,11 @@ static void init_run(void *o)
     smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);              
 }
 
+static void idle_entry(void *o)
+{
+    
+}
+
 static void idle_run(void *o)
 {
     // stay in idle until ADC read button is pressed
@@ -322,7 +344,18 @@ static void idle_run(void *o)
 
 static void temp_measure_run(void *o)
 {
-    
+    int ret;
+        // read temperature sensor
+    ret = read_temperature_sensor(temp_sensor, &temperature_degC);
+        if (ret != 0) {
+            LOG_ERR("There was a problem reading the temperature sensor (%d)", ret);
+            smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+            return ret;
+        }
+        
+        // make sure CONFIG_CBPRINTF_FP_SUPPORT=y is set in `prf.conf` for float support
+        LOG_INF("Temperature: %f", (double)temperature_degC);
+        k_msleep(MEASUREMENT_DELAY_MS);
 }
 
 static void error_entry(void *o)
@@ -360,7 +393,7 @@ static void error_exit(void *o)
 
 static const struct smf_state states[] = {
         [INIT] = SMF_CREATE_STATE(NULL, init_run, NULL, NULL, NULL),
-        [IDLE] = SMF_CREATE_STATE(NULL, idle_run, NULL, NULL, NULL),
+        [IDLE] = SMF_CREATE_STATE(idle_entry, idle_run, NULL, NULL, NULL),
         [TEMPMEASURE] = SMF_CREATE_STATE(NULL, temp_measure_run, NULL, NULL, NULL),
         // [ADC] = SMF_CREATE_STATE(ADC_measure_entry, ADC_measure_run, ADC_measure_exit, NULL, NULL),
         // [DIFFADC] = SMF_CREATE_STATE(diff_ADC_measure_entry, diff_ADC_measure_run, diff_ADC_measure_exit, NULL, NULL),
@@ -497,6 +530,37 @@ void error_blink_timer_handler(struct k_timer *timer)
     gpio_pin_toggle_dt(&buzzer_led);
     gpio_pin_toggle_dt(&ivpump_led);
     gpio_pin_toggle_dt(&heartbeat_led);
+}
+
+int read_temperature_sensor(const struct device *temp_sensor, float *temperature_degC) {
+    /*  Fetch-n-get temperature sensor data
+        INPUTS:
+            temp_sensor (const struct device *) - temperature sensor device
+            temperature_degC (float *) - pointer to store temperature in degrees Celsius
+        RETURNS:
+            0 - success
+            Otherwise, error code
+    */
+    struct sensor_value sensor_vals = {.val1 = 0, .val2 = 0};
+    int err = sensor_sample_fetch(temp_sensor);
+    if (err != 0) {
+        LOG_ERR("Temperature sensor fetch(): %d", err);
+        return err;
+    }
+    else {
+        // sensor channels: https://docs.zephyrproject.org/latest/doxygen/html/group__sensor__interface.html#gaaa1b502bc029b10d7b23b0a25ef4e934
+
+        err = sensor_channel_get(temp_sensor, SENSOR_CHAN_AMBIENT_TEMP, &sensor_vals);
+        if (err != 0) {
+            LOG_ERR("Temperature sensor get(): %d", err);
+            return err;
+        }
+    }
+        
+        // data returned in kPa
+        *temperature_degC = sensor_value_to_float(&sensor_vals);
+        LOG_INF("Temperature (deg C): %f", (double)*temperature_degC);
+        return 0;
 }
 
 void heartbeat_thread(void *, void *, void *) // defining thread_fn for heartbeat_thread
