@@ -338,7 +338,7 @@ static void idle_run(void *o)
 
     if (events & TEMP_MEASURE_BUTTON_PRESS_EVENT) {
         // LOG_INF("Diff ADC read button event detected in IDLE state.");  // logging module output
-        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+        smf_set_state(SMF_CTX(&s_obj), &states[TEMPMEASURE]);
     }
 }
 
