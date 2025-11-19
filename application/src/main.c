@@ -52,7 +52,7 @@ static const struct adc_dt_spec adc_vadc = ADC_DT_SPEC_GET_BY_ALIAS(vadc);
 static const struct adc_dt_spec adc_vdiff = ADC_DT_SPEC_GET_BY_ALIAS(vadc1);
 // define globals and DT-based hardware structs
 
-const struct gpio_dt_spec ADC_measure_button = GPIO_DT_SPEC_GET(DT_ALIAS(adcmeasurebutton), gpios);
+const struct gpio_dt_spec return_to_idle_button = GPIO_DT_SPEC_GET(DT_ALIAS(returntoidlebutton), gpios);
 const struct gpio_dt_spec reset_button = GPIO_DT_SPEC_GET(DT_ALIAS(resetbutton), gpios);
 const struct gpio_dt_spec temp_measure_button = GPIO_DT_SPEC_GET(DT_ALIAS(tempmeasurebutton), gpios);
 const struct gpio_dt_spec freq_down_button = GPIO_DT_SPEC_GET(DT_ALIAS(freqdownbutton), gpios);
@@ -63,13 +63,13 @@ const struct gpio_dt_spec buzzer_led = GPIO_DT_SPEC_GET(DT_ALIAS(buzzer), gpios)
 const struct gpio_dt_spec error_led = GPIO_DT_SPEC_GET(DT_ALIAS(error), gpios);
 
 // define callback functions
-void ADC_measure_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
+void return_to_idle_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
 void reset_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
 void temp_measure_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
 void freq_down_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins);
 
 // initialize GPIO Callback Structs
-static struct gpio_callback ADC_measure_button_cb;  // example; need one per callback (button)  
+static struct gpio_callback return_to_idle_button_cb;  // example; need one per callback (button)  
 static struct gpio_callback reset_button_cb;  // example; need one per callback (button)
 static struct gpio_callback temp_measure_button_cb;  // example; need one per callback (button)  
 static struct gpio_callback freq_down_button_cb;  // example; need one per callback (button)
@@ -104,7 +104,7 @@ K_THREAD_DEFINE(heartbeat_thread_id, 1024, heartbeat_thread, NULL, NULL, NULL, 5
 // define kernel events
 K_EVENT_DEFINE(button_events);
 
-#define ADC_MEASURE_BUTTON_PRESS_EVENT BIT(0)
+#define RETURN_TO_IDLE_BUTTON_PRESS_EVENT BIT(0)
 #define RESET_BUTTON_PRESS_EVENT BIT(1)
 #define TEMP_MEASURE_BUTTON_PRESS_EVENT BIT(2)
 #define FREQ_DOWN_BUTTON_PRESS_EVENT BIT(3)
@@ -227,14 +227,14 @@ static void init_run(void *o)
 
     // int ret;
     // check if interface is ready, checking one GPIO might be sufficient
-    if (!device_is_ready(ADC_measure_button.port)) {
+    if (!device_is_ready(return_to_idle_button.port)) {
         LOG_ERR("gpio0 interface not ready.");  // logging module output
         smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
         return; //-1;  // exit code that will exit main()
     }
 
     // configure GPIO pin
-    err = gpio_pin_configure_dt(&ADC_measure_button, GPIO_INPUT);
+    err = gpio_pin_configure_dt(&return_to_idle_button, GPIO_INPUT);
     if (err < 0) {
         LOG_ERR("Cannot configure ADC read button.");
         smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
@@ -284,7 +284,7 @@ static void init_run(void *o)
 
     // associate callback with GPIO pin
     // trigger on transition from INACTIVE -> ACTIVE; ACTIVE could be HIGH or LOW
-    err = gpio_pin_interrupt_configure_dt(&ADC_measure_button, GPIO_INT_EDGE_TO_ACTIVE); 
+    err = gpio_pin_interrupt_configure_dt(&return_to_idle_button, GPIO_INT_EDGE_TO_ACTIVE); 
     if (err < 0) {
         LOG_ERR("Cannot attach callback to sw0/sleep button.");
         smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
@@ -305,8 +305,8 @@ static void init_run(void *o)
     // populate CB struct with information about the CB function and pin
     // Reset button could be in init
     // whenever we need to reenable a button after disableing (when we reenter blink state)
-    gpio_init_callback(&ADC_measure_button_cb, ADC_measure_button_callback, BIT(ADC_measure_button.pin)); // associate callback with GPIO pin
-    gpio_add_callback_dt(&ADC_measure_button, &ADC_measure_button_cb);
+    gpio_init_callback(&return_to_idle_button_cb, return_to_idle_button_callback, BIT(return_to_idle_button.pin)); // associate callback with GPIO pin
+    gpio_add_callback_dt(&return_to_idle_button, &return_to_idle_button_cb);
 
     gpio_init_callback(&reset_button_cb, reset_button_callback, BIT(reset_button.pin)); // associate callback with GPIO pin
     gpio_add_callback_dt(&reset_button, &reset_button_cb);
@@ -329,9 +329,9 @@ static void idle_entry(void *o)
 static void idle_run(void *o)
 {
     // stay in idle until ADC read button is pressed
-    uint32_t events = k_event_wait(&button_events, ADC_MEASURE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | FREQ_DOWN_BUTTON_PRESS_EVENT, true, K_FOREVER);
+    uint32_t events = k_event_wait(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | FREQ_DOWN_BUTTON_PRESS_EVENT, true, K_FOREVER);
  
-    // if (events & ADC_MEASURE_BUTTON_PRESS_EVENT) {
+    // if (events & RETURN_TO_IDLE_BUTTON_PRESS_EVENT) {
     //     LOG_INF("ADC read button event detected in IDLE state.");  // logging module output
     //     smf_set_state(SMF_CTX(&s_obj), &states[]);
     // }
@@ -430,9 +430,9 @@ int main(void)
 }
 
 // define callback functions
-void ADC_measure_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
+void return_to_idle_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
 {
-    k_event_post(&button_events, ADC_MEASURE_BUTTON_PRESS_EVENT);
+    k_event_post(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT);
     LOG_INF("ADC read button pressed.");  // logging module output 
     // sleep_button_event = 1;  // conditional statement in main() can now do something based on the event detection
                              // we can also use actual system kernel event flags, but this is simpler (for now)
