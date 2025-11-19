@@ -7,7 +7,7 @@
         error = &led3;       // this corresponds to LED4 on the board
 
         adcmeasurebutton = &button0;  // this corresponds to SW1 on the board
-        diffadcbutton = &button1; // this corresponds to SW2 on the board
+        tempmeasurebutton = &button1; // this corresponds to SW2 on the board
         freqdownbutton = &button2; // this corresponds to SW3 on the board
         resetbutton = &button3;
 
