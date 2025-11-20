@@ -88,15 +88,14 @@ void single_sample_ten_timer_handler(struct k_timer *timer_work);
 void single_sample_ninety_timer_handler(struct k_timer *timer_work);
 void timer_adc_handler(struct k_timer *timer_adc_timer);
 void error_blink_timer_handler(struct k_timer *timer);
-// void blink_timer_work_handler(struct k_work *timer_work);
+void one_min_timer_handler(struct k_timer *one_min_timer);
 
-// K_TIMER_DEFINE(heartbeat_timer, heartbeat_timer_handler, heartbeat_timer_stop);
-// K_TIMER_DEFINE(blink_timer, blink_timer_handler, blink_timer_stop);
 K_TIMER_DEFINE(five_S_timer, five_S_timer_handler, NULL);
 K_TIMER_DEFINE(single_sample_ten_timer, single_sample_ten_timer_handler, NULL);
 K_TIMER_DEFINE(single_sample_ninety_timer, single_sample_ninety_timer_handler, NULL);
 
 K_TIMER_DEFINE(timer_adc_timer, timer_adc_handler, NULL);
+K_TIMER_DEFINE(one_min_timer, one_min_timer_handler, NULL);
 
 K_TIMER_DEFINE(error_blink_timer, error_blink_timer_handler, NULL);
 
@@ -325,7 +324,7 @@ static void init_run(void *o)
 
 static void idle_entry(void *o)
 {
-    
+    k_timer_start(&one_min_timer, K_NO_WAIT, K_SECONDS(60));
 }
 
 static void idle_run(void *o)
@@ -362,11 +361,45 @@ static void temp_measure_run(void *o)
         
         // make sure CONFIG_CBPRINTF_FP_SUPPORT=y is set in `prf.conf` for float support
         LOG_INF("Temperature: %f", (double)temperature_degC);
-        if (in_ecg_mode) {
-            smf_set_state(SMF_CTX(&s_obj), &states[ECG]);
-        } else {
-            smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
-        }
+        // smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+}
+
+static void ecg_entry(void *o)
+{
+    in_ecg_mode = 1;
+}
+
+static void ecg_run(void *o)
+{
+    // stay in ECG mode until return to idle button is pressed
+    uint32_t events = k_event_wait(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT, true, K_FOREVER);
+ 
+    if (events & RETURN_TO_IDLE_BUTTON_PRESS_EVENT) {
+        LOG_INF("Return to idle button event detected in ECG state.");  // logging module output
+        in_ecg_mode = 0;
+        smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+    }
+
+    if (events & TEMP_MEASURE_BUTTON_PRESS_EVENT & in_ecg_mode) {
+        LOG_INF("Temp measure button event detected in ECG state.");  // logging module output
+        int ret;
+        // read temperature sensor
+        ret = read_temperature_sensor(temp_sensor, &temperature_degC);
+            if (ret != 0) {
+                LOG_ERR("There was a problem reading the temperature sensor (%d)", ret);
+                smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+                return ret;
+            }
+            
+            // make sure CONFIG_CBPRINTF_FP_SUPPORT=y is set in `prf.conf` for float support
+            LOG_INF("Temperature: %f", (double)temperature_degC);
+    }
+
+    if (events & RESET_BUTTON_PRESS_EVENT) {
+        LOG_INF("Reset button event detected in ECG state.");  // logging module output
+        in_ecg_mode = 0;
+        smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+    }
 }
 
 static void error_entry(void *o)
@@ -406,7 +439,7 @@ static const struct smf_state states[] = {
         [INIT] = SMF_CREATE_STATE(NULL, init_run, NULL, NULL, NULL),
         [IDLE] = SMF_CREATE_STATE(idle_entry, idle_run, NULL, NULL, NULL),
         [TEMPMEASURE] = SMF_CREATE_STATE(NULL, temp_measure_run, NULL, NULL, NULL),
-        [ECG] = SMF_CREATE_STATE(NULL, NULL, NULL, NULL, NULL),
+        [ECG] = SMF_CREATE_STATE(ecg_entry, ecg_run, NULL, NULL, NULL),
         [ERROR] = SMF_CREATE_STATE(error_entry, error_run, error_exit, NULL, NULL),
 };
 
@@ -468,21 +501,6 @@ void ecg_button_callback(const struct device *dev, struct gpio_callback *cb, uin
                              // we can also use actual system kernel event flags, but this is simpler (for now)
 }
 
-// void blink_timer_handler(struct k_timer *blink_timer){
-//     gpio_pin_toggle_dt(&ivpump_led);
-//     LOG_INF("IV Pump LED toggled.");  // logging module output
-//     gpio_pin_toggle_dt(&buzzer_led);
-//     LOG_INF("Buzzer LED toggled.");  // logging module output
-//     // ivpump_led_status.illuminated = !ivpump_led_status.illuminated;
-//     // buzzer_led_status.illuminated = !buzzer_led_status.illuminated;
-//     // nothing to do here
-// }
-// void blink_timer_stop(struct k_timer *blink_timer){
-//     gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED
-//     gpio_pin_set_dt(&buzzer_led, 0);  // turn off buz
-//     // nothing to do here
-// }
-
 void five_S_timer_handler(struct k_timer *five_S_timer){
     k_timer_stop(&single_sample_ninety_timer); // stop the single sample timer
     k_timer_stop(&single_sample_ten_timer); // stop the single sample timer
@@ -527,6 +545,34 @@ void timer_adc_handler(struct k_timer *timer)
         }
     }else{
         k_event_post(&adc_completion_events, ARRAY_DONE_EVENT);
+    }
+}
+
+void one_min_timer_handler(struct k_timer *one_min_timer)
+{
+    struct adc_sequence sequence = {
+        .buffer = &buf,
+        .buffer_size = sizeof(buf), // bytes
+    };
+    LOG_INF("Measuring %s (channel %d)... ", adc_vadc.dev->name, adc_vadc.channel_id);
+    (void)adc_sequence_init_dt(&adc_vadc, &sequence);
+    int ret;
+    ret = adc_read(adc_vadc.dev, &sequence);
+    if (ret < 0) {
+        LOG_ERR("Could not read (%d)", ret);
+    } else {
+        LOG_DBG("Raw ADC Buffer: %d", buf);
+    }
+
+    int32_t val_mv;  //note that adc_raw_to_millivolts_dt() takes a int32_t* to modify the value in place
+    val_mv = buf;  // val_mv is now the raw ADC value
+    ret = adc_raw_to_millivolts_dt(&adc_vadc, &val_mv); // remember that the vadc struct containts all the DT parameters
+    // val_mv now contains the ADC value in millivolts
+    // add in some error checking
+    if (ret < 0) {
+        LOG_ERR("Buffer cannot be converted to mV; returning raw buffer value.");
+    } else {
+        LOG_INF("ADC Value (mV): %d", val_mv);
     }
 }
 
