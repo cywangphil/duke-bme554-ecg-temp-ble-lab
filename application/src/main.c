@@ -348,6 +348,11 @@ static void idle_run(void *o)
     }
 }
 
+static void idle_exit(void *o)
+{
+    k_timer_stop(&one_min_timer);
+}
+
 static void temp_measure_run(void *o)
 {
     int ret;
@@ -437,7 +442,7 @@ static void error_exit(void *o)
 
 static const struct smf_state states[] = {
         [INIT] = SMF_CREATE_STATE(NULL, init_run, NULL, NULL, NULL),
-        [IDLE] = SMF_CREATE_STATE(idle_entry, idle_run, NULL, NULL, NULL),
+        [IDLE] = SMF_CREATE_STATE(idle_entry, idle_run, idle_exit, NULL, NULL),
         [TEMPMEASURE] = SMF_CREATE_STATE(NULL, temp_measure_run, NULL, NULL, NULL),
         [ECG] = SMF_CREATE_STATE(ecg_entry, ecg_run, NULL, NULL, NULL),
         [ERROR] = SMF_CREATE_STATE(error_entry, error_run, error_exit, NULL, NULL),
@@ -555,11 +560,14 @@ void one_min_timer_handler(struct k_timer *one_min_timer)
         .buffer_size = sizeof(buf), // bytes
     };
     LOG_INF("Measuring %s (channel %d)... ", adc_vadc.dev->name, adc_vadc.channel_id);
+    
     (void)adc_sequence_init_dt(&adc_vadc, &sequence);
+
     int ret;
     ret = adc_read(adc_vadc.dev, &sequence);
     if (ret < 0) {
         LOG_ERR("Could not read (%d)", ret);
+        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
     } else {
         LOG_DBG("Raw ADC Buffer: %d", buf);
     }
@@ -573,6 +581,19 @@ void one_min_timer_handler(struct k_timer *one_min_timer)
         LOG_ERR("Buffer cannot be converted to mV; returning raw buffer value.");
     } else {
         LOG_INF("ADC Value (mV): %d", val_mv);
+    }
+
+    if (val_mv < 0) val_mv = 0;
+    if (val_mv > 3000) val_mv = 3000;
+    uint32_t pulse_ns = ((uint64_t)val_mv * pwm1.period) / 3000;
+    uint32_t duty_percent = (val_mv * 100) / 3000;
+
+    LOG_INF("Setting PWM: %d mV -> %u%% duty cycle (%u ns)", val_mv, duty_percent, pulse_ns);
+
+    ret = pwm_set_pulse_dt(&pwm1, pulse_ns);
+    if (ret) {
+        LOG_ERR("Could not set pwm1 driver.");
+        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
     }
 }
 
