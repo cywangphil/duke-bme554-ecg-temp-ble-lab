@@ -324,7 +324,7 @@ static void init_run(void *o)
 
 static void idle_entry(void *o)
 {
-    k_timer_start(&one_min_timer, K_NO_WAIT, K_SECONDS(10));
+    k_timer_start(&one_min_timer, K_NO_WAIT, K_SECONDS(60));
 }
 
 static void idle_run(void *o)
@@ -339,7 +339,7 @@ static void idle_run(void *o)
 
     if (events & TEMP_MEASURE_BUTTON_PRESS_EVENT) {
         LOG_INF("Temp measure button event detected in IDLE state.");  // logging module output
-        smf_set_state(SMF_CTX(&s_obj), &states[TEMPMEASURE]);
+        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
     }
 
     if (events & ECG_BUTTON_PRESS_EVENT) {
@@ -479,7 +479,7 @@ int main(void)
 void return_to_idle_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
 {
     k_event_post(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT);
-    LOG_INF("ADC read button pressed.");  // logging module output 
+    LOG_INF("Return to IDLE button pressed.");  // logging module output 
     // sleep_button_event = 1;  // conditional statement in main() can now do something based on the event detection
                              // we can also use actual system kernel event flags, but this is simpler (for now)
     // k_event_clear(&button_events, SLEEP_BUTTON_PRESS_EVENT);
@@ -495,7 +495,7 @@ void reset_button_callback(const struct device *dev, struct gpio_callback *cb, u
 void temp_measure_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
 {
     k_event_post(&button_events, TEMP_MEASURE_BUTTON_PRESS_EVENT);
-    // LOG_INF("Diff ADC read button pressed.");  // logging module output 
+    LOG_INF("Temp Measure button pressed.");  // logging module output 
     // sleep_button_event = 1;  // conditional statement in main() can now do something based on the event detection
                              // we can also use actual system kernel event flags, but this is simpler (for now)
 }
