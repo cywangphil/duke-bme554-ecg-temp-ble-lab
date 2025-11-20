@@ -216,16 +216,6 @@ static void init_run(void *o)
         return; // err;
     }
 
-    // check that the temperature sensor is ready
-    if (!device_is_ready(temp_sensor)) {
-        LOG_ERR("Temperature sensor %s is not ready", temp_sensor->name);
-        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
-        return; // -1;
-    }
-    else {
-        LOG_INF("Temperature sensor %s is ready", temp_sensor->name);
-    }
-
     // int ret;
     // check if interface is ready, checking one GPIO might be sufficient
     if (!device_is_ready(return_to_idle_button.port)) {
@@ -319,12 +309,22 @@ static void init_run(void *o)
     gpio_add_callback_dt(&ecg_button, &ecg_button_cb);
     // state = BLINK_ENTRY;  // transition to the next state
 
+        // check that the temperature sensor is ready
+    // if (!device_is_ready(temp_sensor)) {
+    //     LOG_ERR("Temperature sensor %s is not ready", temp_sensor->name);
+    //     smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+    //     return; // -1;
+    // }
+    // else {
+    //     LOG_INF("Temperature sensor %s is ready", temp_sensor->name);
+    // }
+
     smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);              
 }
 
 static void idle_entry(void *o)
 {
-    k_timer_start(&one_min_timer, K_NO_WAIT, K_SECONDS(60));
+    k_timer_start(&one_min_timer, K_NO_WAIT, K_SECONDS(10));
 }
 
 static void idle_run(void *o)
@@ -351,6 +351,7 @@ static void idle_run(void *o)
 static void idle_exit(void *o)
 {
     k_timer_stop(&one_min_timer);
+    gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED
 }
 
 static void temp_measure_run(void *o)
@@ -409,6 +410,7 @@ static void ecg_run(void *o)
 
 static void error_entry(void *o)
 {
+    pwm_set_pulse_dt(&pwm1, 0U);
     k_thread_suspend(heartbeat_thread_id);
     LOG_ERR("Entering error state!");  // logging module output
     gpio_pin_set_dt(&ivpump_led, 1);  // turn on ivpump LED
@@ -501,7 +503,7 @@ void temp_measure_button_callback(const struct device *dev, struct gpio_callback
 void ecg_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
 {
     k_event_post(&button_events, ECG_BUTTON_PRESS_EVENT);
-    LOG_INF("Frequency down button pressed.");  // logging module output 
+    LOG_INF("ECG button pressed.");  // logging module output 
     // sleep_button_event = 1;  // conditional statement in main() can now do something based on the event detection
                              // we can also use actual system kernel event flags, but this is simpler (for now)
 }
@@ -565,12 +567,6 @@ void one_min_timer_handler(struct k_timer *one_min_timer)
 
     int ret;
     ret = adc_read(adc_vadc.dev, &sequence);
-    if (ret < 0) {
-        LOG_ERR("Could not read (%d)", ret);
-        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
-    } else {
-        LOG_DBG("Raw ADC Buffer: %d", buf);
-    }
 
     int32_t val_mv;  //note that adc_raw_to_millivolts_dt() takes a int32_t* to modify the value in place
     val_mv = buf;  // val_mv is now the raw ADC value
