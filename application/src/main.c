@@ -27,8 +27,6 @@ int read_temperature_sensor(const struct device *temp_sensor, float *temperature
 const struct device *const temp_sensor = DEVICE_DT_GET_ONE(jedec_jc_42_4_temp);
 static float temperature_degC;
 
-int in_ecg_mode = 0; // flag to indicate if in ECG mode
-
 // define structs based on DT aliases
 static const struct pwm_dt_spec pwm1 = PWM_DT_SPEC_GET(DT_ALIAS(pwm1)); // pointer (?)
 static const struct pwm_dt_spec pwm2 = PWM_DT_SPEC_GET(DT_ALIAS(pwm2));
@@ -76,23 +74,9 @@ static struct gpio_callback reset_button_cb;  // example; need one per callback 
 static struct gpio_callback temp_measure_button_cb;  // example; need one per callback (button)  
 static struct gpio_callback ecg_button_cb;  // example; need one per callback (button)
 
-// define timers
-// void heartbeat_timer_handler(struct k_timer *heartbeat_timer);
-// void heartbeat_timer_stop(struct k_timer *heartbeat_timer);
-// void heartbeat_timer_work_handler(struct k_work *timer_work);
-// void blink_timer_handler(struct k_timer *blink_timer);
-// void blink_timer_stop(struct k_timer *blink_timer);
-
-void five_S_timer_handler(struct k_timer *five_S_timer);
-void single_sample_ten_timer_handler(struct k_timer *timer_work);
-void single_sample_ninety_timer_handler(struct k_timer *timer_work);
 void timer_adc_handler(struct k_timer *timer_adc_timer);
 void error_blink_timer_handler(struct k_timer *timer);
 void one_min_timer_handler(struct k_timer *one_min_timer);
-
-K_TIMER_DEFINE(five_S_timer, five_S_timer_handler, NULL);
-K_TIMER_DEFINE(single_sample_ten_timer, single_sample_ten_timer_handler, NULL);
-K_TIMER_DEFINE(single_sample_ninety_timer, single_sample_ninety_timer_handler, NULL);
 
 K_TIMER_DEFINE(timer_adc_timer, timer_adc_handler, NULL);
 K_TIMER_DEFINE(one_min_timer, one_min_timer_handler, NULL);
@@ -114,7 +98,7 @@ K_EVENT_DEFINE(adc_completion_events);
 #define ARRAY_DONE_EVENT BIT(4)
 
 // Added for PWM Sine
-#define ARRAY_LEN_TIMER 400
+#define ARRAY_LEN_TIMER 1000 // # of samples * ADC timer each 5 msec = # of total secs
 int16_t buff_array[ARRAY_LEN_TIMER];
 int arr_idx = 0;
 struct adc_sequence diff_sequence = {
@@ -128,6 +112,8 @@ static const struct smf_state states[];
 /* List of states */
 enum state {INIT, IDLE, TEMPMEASURE, ECG, ERROR};
 
+
+
 /* User defined object */
 struct s_object {
         /* This must be first */
@@ -135,17 +121,6 @@ struct s_object {
 
         /* Other state specific data add here */
 } s_obj;
-
-// placeholder variables
-// int condition_to_leave_blink_state = 0;
-// int next_state = SLEEP_ENTRY;
-int freq_now = LED_BLINK_FREQ_HZ;
-int64_t off_start_time;
-int64_t on_start_time;
-int32_t on_period_ms;
-int32_t off_period_ms;
-int64_t five_S_period_start_time;
-// int64_t five_S_period_stop_time;
 
 static struct k_poll_signal async_adc_signal;
 static struct k_poll_event async_adc_event = K_POLL_EVENT_INITIALIZER(
@@ -367,7 +342,7 @@ static void temp_measure_run(void *o)
         
         // make sure CONFIG_CBPRINTF_FP_SUPPORT=y is set in `prf.conf` for float support
         LOG_INF("Temperature: %f", (double)temperature_degC);
-        // smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+        smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
 
     uint32_t events = k_event_wait(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | ECG_BUTTON_PRESS_EVENT, true, K_FOREVER);
  
@@ -382,23 +357,26 @@ static void temp_measure_run(void *o)
     }
 }
 
-static void ecg_entry(void *o)
-{
-    in_ecg_mode = 1;
-}
-
 static void ecg_run(void *o)
 {
-    // stay in ECG mode until return to idle button is pressed
+    uint32_t DIFF_ADC_EVENTS = k_event_wait(&adc_completion_events, ARRAY_DONE_EVENT, true, K_FOREVER);
+    if (DIFF_ADC_EVENTS & ARRAY_DONE_EVENT) {
+        LOG_INF("ECG data collection complete.");
+        // LOG_HEXDUMP_INF(buff_array, sizeof(buff_array), "ECG data:");
+        k_timer_stop(&timer_adc_timer);
+        smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+    }
+
+    // Exit ECG mode on button press
     uint32_t events = k_event_wait(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT, true, K_FOREVER);
  
     if (events & RETURN_TO_IDLE_BUTTON_PRESS_EVENT) {
         LOG_INF("Return to idle button event detected in ECG state.");  // logging module output
-        in_ecg_mode = 0;
+        k_timer_stop(&timer_adc_timer);
         smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
     }
 
-    if (events & TEMP_MEASURE_BUTTON_PRESS_EVENT & in_ecg_mode) {
+    if (events & TEMP_MEASURE_BUTTON_PRESS_EVENT) {
         LOG_INF("Temp measure button event detected in ECG state.");  // logging module output
         int ret;
         // read temperature sensor
@@ -415,7 +393,7 @@ static void ecg_run(void *o)
 
     if (events & RESET_BUTTON_PRESS_EVENT) {
         LOG_INF("Reset button event detected in ECG state.");  // logging module output
-        in_ecg_mode = 0;
+        k_timer_stop(&timer_adc_timer);
         smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
     }
 }
@@ -458,7 +436,7 @@ static const struct smf_state states[] = {
         [INIT] = SMF_CREATE_STATE(NULL, init_run, NULL, NULL, NULL),
         [IDLE] = SMF_CREATE_STATE(idle_entry, idle_run, idle_exit, NULL, NULL),
         [TEMPMEASURE] = SMF_CREATE_STATE(NULL, temp_measure_run, NULL, NULL, NULL),
-        [ECG] = SMF_CREATE_STATE(ecg_entry, ecg_run, NULL, NULL, NULL),
+        [ECG] = SMF_CREATE_STATE(NULL, ecg_run, NULL, NULL, NULL),
         [ERROR] = SMF_CREATE_STATE(error_entry, error_run, error_exit, NULL, NULL),
 };
 
@@ -518,29 +496,6 @@ void ecg_button_callback(const struct device *dev, struct gpio_callback *cb, uin
     LOG_INF("ECG button pressed.");  // logging module output 
     // sleep_button_event = 1;  // conditional statement in main() can now do something based on the event detection
                              // we can also use actual system kernel event flags, but this is simpler (for now)
-}
-
-void five_S_timer_handler(struct k_timer *five_S_timer){
-    k_timer_stop(&single_sample_ninety_timer); // stop the single sample timer
-    k_timer_stop(&single_sample_ten_timer); // stop the single sample timer
-    gpio_pin_set_dt(&ivpump_led, 0);  // turn off ivpump LED
-    // five_S_period_stop_time = k_uptime_get();  // get the current time in milliseconds
-    LOG_INF("Five second timer expired, run time = %lld ms.", k_uptime_get() - five_S_period_start_time);  // logging module output
-}
-
-void single_sample_ninety_timer_handler(struct k_timer *timer_work){
-    gpio_pin_toggle_dt(&ivpump_led);  // OFF
-    LOG_INF("Blink LED off for %lld ms", k_uptime_get() - off_start_time);  // logging module output
-    k_timer_start(&single_sample_ten_timer, K_MSEC(on_period_ms), K_NO_WAIT);
-    on_start_time = k_uptime_get();  // get the current time in milliseconds
-
-}
-
-void single_sample_ten_timer_handler(struct k_timer *timer_work){
-    gpio_pin_toggle_dt(&ivpump_led);  // ON
-    LOG_INF("Blink LED on for %lld ms", k_uptime_get() - on_start_time);  // logging module output
-    k_timer_start(&single_sample_ninety_timer, K_MSEC(off_period_ms), K_NO_WAIT);
-    off_start_time = k_uptime_get();  // get the current time in milliseconds
 }
 
 void timer_adc_handler(struct k_timer *timer)
