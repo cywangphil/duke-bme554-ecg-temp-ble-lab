@@ -21,6 +21,12 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_DBG);
 K_EVENT_DEFINE(adc_completion_events);
 #define ARRAY_DONE_EVENT BIT(4)
 
+// Differential ADC parameters
+#define DIFF_ADC_CYCLE 20
+#define DIFF_ADC_FREQ 10
+#define BUFFER_ARRAY_LEN (DIFF_ADC_CYCLE * DIFF_ADC_FREQ*2)
+int16_t buf;
+int16_t diff_buf[BUFFER_ARRAY_LEN];  // define buffer array to hold ADC samples
 
 #define ARRAY_LEN_TIMER 1000 // # of samples * ADC timer each 5 msec = # of total secs
 #define ADC_TIMER_INTERVAL_MS 5
@@ -38,6 +44,8 @@ const struct device *const temp_sensor = DEVICE_DT_GET_ONE(jedec_jc_42_4_temp);
 static float temperature_degC;
 
 int in_ecg_mode = 0; // flag to indicate if in ECG mode
+int ecg_blink_on_time_ms;
+int ecg_blink_off_time_ms;
 
 // define structs based on DT aliases
 static const struct pwm_dt_spec pwm1 = PWM_DT_SPEC_GET(DT_ALIAS(pwm1)); // pointer (?)
@@ -51,13 +59,6 @@ configuration based on the ADC channel alias */
     .channel_id = DT_REG_ADDR(DT_ALIAS(adc_alias)),            \
     ADC_CHANNEL_CFG_FROM_DT_NODE(DT_ALIAS(adc_alias))          \
 }
-
-// Differential ADC parameters
-#define DIFF_ADC_CYCLE 20
-#define DIFF_ADC_FREQ 10
-#define BUFFER_ARRAY_LEN (DIFF_ADC_CYCLE * DIFF_ADC_FREQ*2)
-int16_t buf;
-int16_t diff_buf[BUFFER_ARRAY_LEN];  // define buffer array to hold ADC samples
 
 /* Intialize the ADC struct to store all the DT parameters */
 static const struct adc_dt_spec adc_vadc = ADC_DT_SPEC_GET_BY_ALIAS(vadc);
@@ -89,13 +90,15 @@ static struct gpio_callback ecg_button_cb;  // example; need one per callback (b
 void timer_adc_handler(struct k_timer *timer_adc_timer);
 void error_blink_timer_handler(struct k_timer *timer);
 void one_min_timer_handler(struct k_timer *one_min_timer);
-void ecg_blink_timer_handler(struct k_timer *ecg_blink_timer);
+void ecg_blink_on_timer_handler(struct k_timer *ecg_blink_on_timer);
+void ecg_blink_off_timer_handler(struct k_timer *ecg_blink_off_timer);
 
 K_TIMER_DEFINE(timer_adc_timer, timer_adc_handler, NULL);
 K_TIMER_DEFINE(one_min_timer, one_min_timer_handler, NULL);
 
 K_TIMER_DEFINE(error_blink_timer, error_blink_timer_handler, NULL);
-K_TIMER_DEFINE(ecg_blink_timer, ecg_blink_timer_handler, NULL);
+K_TIMER_DEFINE(ecg_blink_on_timer, ecg_blink_on_timer_handler, NULL);
+K_TIMER_DEFINE(ecg_blink_off_timer, ecg_blink_off_timer_handler, NULL);
 
 void heartbeat_thread(void *, void *, void *); // defining thread_fn for heartbeat_thread
 K_THREAD_DEFINE(heartbeat_thread_id, 1024, heartbeat_thread, NULL, NULL, NULL, 5, 0, 0);
@@ -371,16 +374,20 @@ static void ecg_run(void *o)
             LOG_INF("ECG data collection complete.");
 
             // Calculate heart rate
-            int heart_rate = calc_heart_rate(buff_array, ARRAY_LEN_TIMER, ARRAY_LEN_TIMER/ADC_TIMER_INTERVAL_MS);
+            int heart_rate_bpm = calc_heart_rate(buff_array, ARRAY_LEN_TIMER, ARRAY_LEN_TIMER/ADC_TIMER_INTERVAL_MS);
             
-            if (heart_rate > 0) {
-                LOG_INF("Heart Rate: %d BPM", heart_rate);
+            if (heart_rate_bpm > 0) {
+                LOG_INF("Heart Rate: %d BPM", heart_rate_bpm);
             } else {
                 LOG_WRN("Could not detect heartbeat");
             }
 
+            int blink_interval_ms = 60000 / heart_rate_bpm;
+            ecg_blink_on_time_ms = blink_interval_ms / 4; // LED on for 25% of the interval
+            ecg_blink_off_time_ms = blink_interval_ms - ecg_blink_on_time_ms;
 
-            
+            gpio_pin_set_dt(&buzzer_led, 1);
+            k_timer_start(&ecg_blink_on_timer, K_MSEC(ecg_blink_off_time_ms), K_NO_WAIT);
             // LOG_HEXDUMP_INF(buff_array, sizeof(buff_array), "ECG data:");
             k_timer_stop(&timer_adc_timer);
             // smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
@@ -589,9 +596,16 @@ void error_blink_timer_handler(struct k_timer *timer)
     gpio_pin_toggle_dt(&heartbeat_led);
 }
 
-void ecg_blink_timer_handler(struct k_timer *timer)
+void ecg_blink_on_timer_handler(struct k_timer *timer)
 {
     gpio_pin_toggle_dt(&buzzer_led);
+    k_timer_start(&ecg_blink_off_timer, K_MSEC(ecg_blink_off_time_ms), K_NO_WAIT);
+}
+
+void ecg_blink_off_timer_handler(struct k_timer *timer)
+{
+    gpio_pin_toggle_dt(&buzzer_led);
+    k_timer_start(&ecg_blink_on_timer, K_MSEC(ecg_blink_on_time_ms), K_NO_WAIT);
 }
 
 int read_temperature_sensor(const struct device *temp_sensor, float *temperature_degC) {
