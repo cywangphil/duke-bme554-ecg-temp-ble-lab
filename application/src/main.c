@@ -13,14 +13,24 @@
 LOG_MODULE_REGISTER(main, LOG_LEVEL_DBG);
 
 // define macros 
-#define HEARTBEAT_TOGGLE_INTERVAL_MS 500 // 1 Hz blink rate
-#define FREQ_UPPER_LIMIT_HZ 5
-#define FREQ_LOWER_LIMIT_HZ 1
-#define LED_BLINK_FREQ_HZ 2 // 2 Hz = 250 ms interval --> 500/FREQ
-#define FREQ_UP_INC_HZ 1
-#define FREQ_DOWN_INC_HZ 1
-#define BLINK_TIME_SINGLE_SAMPLE_MS 5000
-#define MEASUREMENT_DELAY_MS 1000 // delay between temperature measurements
+#define RETURN_TO_IDLE_BUTTON_PRESS_EVENT BIT(0)
+#define TEMP_MEASURE_BUTTON_PRESS_EVENT BIT(1)
+#define ECG_BUTTON_PRESS_EVENT BIT(2)
+#define RESET_BUTTON_PRESS_EVENT BIT(3)
+
+K_EVENT_DEFINE(adc_completion_events);
+#define ARRAY_DONE_EVENT BIT(4)
+
+
+#define ARRAY_LEN_TIMER 1000 // # of samples * ADC timer each 5 msec = # of total secs
+#define ADC_TIMER_INTERVAL_MS 5
+
+int16_t buff_array[ARRAY_LEN_TIMER];
+int arr_idx = 0;
+struct adc_sequence diff_sequence = {
+        .buffer = &buf,  // buf is now a pointer to the first index of an array
+        .buffer_size = sizeof(buf),  // need to specify the size of the buffer array in bytes
+};
 
 // Temp Sensor parameters
 int read_temperature_sensor(const struct device *temp_sensor, float *temperature_degC);
@@ -79,34 +89,19 @@ static struct gpio_callback ecg_button_cb;  // example; need one per callback (b
 void timer_adc_handler(struct k_timer *timer_adc_timer);
 void error_blink_timer_handler(struct k_timer *timer);
 void one_min_timer_handler(struct k_timer *one_min_timer);
+void ecg_blink_timer_handler(struct k_timer *ecg_blink_timer);
 
 K_TIMER_DEFINE(timer_adc_timer, timer_adc_handler, NULL);
 K_TIMER_DEFINE(one_min_timer, one_min_timer_handler, NULL);
 
 K_TIMER_DEFINE(error_blink_timer, error_blink_timer_handler, NULL);
+K_TIMER_DEFINE(ecg_blink_timer, ecg_blink_timer_handler, NULL);
 
 void heartbeat_thread(void *, void *, void *); // defining thread_fn for heartbeat_thread
 K_THREAD_DEFINE(heartbeat_thread_id, 1024, heartbeat_thread, NULL, NULL, NULL, 5, 0, 0);
 
 // define kernel events
 K_EVENT_DEFINE(button_events);
-
-#define RETURN_TO_IDLE_BUTTON_PRESS_EVENT BIT(0)
-#define TEMP_MEASURE_BUTTON_PRESS_EVENT BIT(1)
-#define ECG_BUTTON_PRESS_EVENT BIT(2)
-#define RESET_BUTTON_PRESS_EVENT BIT(3)
-
-K_EVENT_DEFINE(adc_completion_events);
-#define ARRAY_DONE_EVENT BIT(4)
-
-// Added for PWM Sine
-#define ARRAY_LEN_TIMER 1000 // # of samples * ADC timer each 5 msec = # of total secs
-int16_t buff_array[ARRAY_LEN_TIMER];
-int arr_idx = 0;
-struct adc_sequence diff_sequence = {
-        .buffer = &buf,  // buf is now a pointer to the first index of an array
-        .buffer_size = sizeof(buf),  // need to specify the size of the buffer array in bytes
-};
 
 /* Forward declaration of state table */
 static const struct smf_state states[];
@@ -368,14 +363,27 @@ static void ecg_entry(void *o)
 
 static void ecg_run(void *o)
 {
+    // start ADC timer for ECG data collection: update each 5 sec 
     while (in_ecg_mode) {
-        k_timer_start(&timer_adc_timer, K_MSEC(5), K_MSEC(5));
+        k_timer_start(&timer_adc_timer, K_MSEC(ADC_TIMER_INTERVAL_MS), K_MSEC(ADC_TIMER_INTERVAL_MS));
         uint32_t DIFF_ADC_EVENTS = k_event_wait(&adc_completion_events, ARRAY_DONE_EVENT, true, K_FOREVER);
         if (DIFF_ADC_EVENTS & ARRAY_DONE_EVENT) {
             LOG_INF("ECG data collection complete.");
+
+            // Calculate heart rate
+            int heart_rate = calc_heart_rate(buff_array, ARRAY_LEN_TIMER, ARRAY_LEN_TIMER/ADC_TIMER_INTERVAL_MS);
+            
+            if (heart_rate > 0) {
+                LOG_INF("Heart Rate: %d BPM", heart_rate);
+            } else {
+                LOG_WRN("Could not detect heartbeat");
+            }
+
+
+            
             // LOG_HEXDUMP_INF(buff_array, sizeof(buff_array), "ECG data:");
             k_timer_stop(&timer_adc_timer);
-            smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+            // smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
         }
 
         // Exit ECG mode on button press
@@ -429,7 +437,6 @@ static void error_run(void *o)
     uint32_t events = k_event_wait(&button_events, RESET_BUTTON_PRESS_EVENT , true, K_FOREVER);
  
     if (events & RESET_BUTTON_PRESS_EVENT) {
-        // freq_now = LED_BLINK_FREQ_HZ; // reset frequency to default
         // LOG_INF("Reset button pressed, freq reset to 2 hz.");  // logging module output
         smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
         // k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
@@ -580,6 +587,11 @@ void error_blink_timer_handler(struct k_timer *timer)
     gpio_pin_toggle_dt(&buzzer_led);
     gpio_pin_toggle_dt(&ivpump_led);
     gpio_pin_toggle_dt(&heartbeat_led);
+}
+
+void ecg_blink_timer_handler(struct k_timer *timer)
+{
+    gpio_pin_toggle_dt(&buzzer_led);
 }
 
 int read_temperature_sensor(const struct device *temp_sensor, float *temperature_degC) {
