@@ -27,6 +27,8 @@ int read_temperature_sensor(const struct device *temp_sensor, float *temperature
 const struct device *const temp_sensor = DEVICE_DT_GET_ONE(jedec_jc_42_4_temp);
 static float temperature_degC;
 
+int in_ecg_mode = 0; // flag to indicate if in ECG mode
+
 // define structs based on DT aliases
 static const struct pwm_dt_spec pwm1 = PWM_DT_SPEC_GET(DT_ALIAS(pwm1)); // pointer (?)
 static const struct pwm_dt_spec pwm2 = PWM_DT_SPEC_GET(DT_ALIAS(pwm2));
@@ -357,44 +359,56 @@ static void temp_measure_run(void *o)
     }
 }
 
+static void ecg_entry(void *o)
+{
+    in_ecg_mode = 1;
+    (void)adc_sequence_init_dt(&adc_vdiff, &diff_sequence);
+    arr_idx = 0;
+}
+
 static void ecg_run(void *o)
 {
-    uint32_t DIFF_ADC_EVENTS = k_event_wait(&adc_completion_events, ARRAY_DONE_EVENT, true, K_FOREVER);
-    if (DIFF_ADC_EVENTS & ARRAY_DONE_EVENT) {
-        LOG_INF("ECG data collection complete.");
-        // LOG_HEXDUMP_INF(buff_array, sizeof(buff_array), "ECG data:");
-        k_timer_stop(&timer_adc_timer);
-        smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
-    }
+    while (in_ecg_mode) {
+        k_timer_start(&timer_adc_timer, K_MSEC(5), K_MSEC(5));
+        uint32_t DIFF_ADC_EVENTS = k_event_wait(&adc_completion_events, ARRAY_DONE_EVENT, true, K_FOREVER);
+        if (DIFF_ADC_EVENTS & ARRAY_DONE_EVENT) {
+            LOG_INF("ECG data collection complete.");
+            // LOG_HEXDUMP_INF(buff_array, sizeof(buff_array), "ECG data:");
+            k_timer_stop(&timer_adc_timer);
+            smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+        }
 
-    // Exit ECG mode on button press
-    uint32_t events = k_event_wait(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT, true, K_FOREVER);
- 
-    if (events & RETURN_TO_IDLE_BUTTON_PRESS_EVENT) {
-        LOG_INF("Return to idle button event detected in ECG state.");  // logging module output
-        k_timer_stop(&timer_adc_timer);
-        smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
-    }
+        // Exit ECG mode on button press
+        uint32_t events = k_event_wait(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT, true, K_FOREVER);
 
-    if (events & TEMP_MEASURE_BUTTON_PRESS_EVENT) {
-        LOG_INF("Temp measure button event detected in ECG state.");  // logging module output
-        int ret;
-        // read temperature sensor
-        ret = read_temperature_sensor(temp_sensor, &temperature_degC);
-            if (ret != 0) {
-                LOG_ERR("There was a problem reading the temperature sensor (%d)", ret);
-                smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
-                return ret;
-            }
-            
-            // make sure CONFIG_CBPRINTF_FP_SUPPORT=y is set in `prf.conf` for float support
-            LOG_INF("Temperature: %f", (double)temperature_degC);
-    }
+        if (events & RETURN_TO_IDLE_BUTTON_PRESS_EVENT) {
+            LOG_INF("Return to idle button event detected in ECG state.");  // logging module output
+            k_timer_stop(&timer_adc_timer);
+            in_ecg_mode = 0;
+            smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+        }
 
-    if (events & RESET_BUTTON_PRESS_EVENT) {
-        LOG_INF("Reset button event detected in ECG state.");  // logging module output
-        k_timer_stop(&timer_adc_timer);
-        smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+        if (events & TEMP_MEASURE_BUTTON_PRESS_EVENT & in_ecg_mode) {
+            LOG_INF("Temp measure button event detected in ECG state.");  // logging module output
+            int ret;
+            // read temperature sensor
+            ret = read_temperature_sensor(temp_sensor, &temperature_degC);
+                if (ret != 0) {
+                    LOG_ERR("There was a problem reading the temperature sensor (%d)", ret);
+                    smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+                    return ret;
+                }
+                
+                // make sure CONFIG_CBPRINTF_FP_SUPPORT=y is set in `prf.conf` for float support
+                LOG_INF("Temperature: %f", (double)temperature_degC);
+        }
+
+        if (events & RESET_BUTTON_PRESS_EVENT) {
+            LOG_INF("Reset button event detected in ECG state.");  // logging module output
+            k_timer_stop(&timer_adc_timer);
+            in_ecg_mode = 0;
+            smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+        }
     }
 }
 
@@ -436,7 +450,7 @@ static const struct smf_state states[] = {
         [INIT] = SMF_CREATE_STATE(NULL, init_run, NULL, NULL, NULL),
         [IDLE] = SMF_CREATE_STATE(idle_entry, idle_run, idle_exit, NULL, NULL),
         [TEMPMEASURE] = SMF_CREATE_STATE(NULL, temp_measure_run, NULL, NULL, NULL),
-        [ECG] = SMF_CREATE_STATE(NULL, ecg_run, NULL, NULL, NULL),
+        [ECG] = SMF_CREATE_STATE(ecg_entry, ecg_run, NULL, NULL, NULL),
         [ERROR] = SMF_CREATE_STATE(error_entry, error_run, error_exit, NULL, NULL),
 };
 
