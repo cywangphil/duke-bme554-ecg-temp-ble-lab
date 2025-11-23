@@ -339,7 +339,7 @@ static void idle_run(void *o)
 
     if (events & TEMP_MEASURE_BUTTON_PRESS_EVENT) {
         LOG_INF("Temp measure button event detected in IDLE state.");  // logging module output
-        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+        smf_set_state(SMF_CTX(&s_obj), &states[TEMPMEASURE]);
     }
 
     if (events & ECG_BUTTON_PRESS_EVENT) {
@@ -368,6 +368,18 @@ static void temp_measure_run(void *o)
         // make sure CONFIG_CBPRINTF_FP_SUPPORT=y is set in `prf.conf` for float support
         LOG_INF("Temperature: %f", (double)temperature_degC);
         // smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+
+    uint32_t events = k_event_wait(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | ECG_BUTTON_PRESS_EVENT, true, K_FOREVER);
+ 
+    if (events & RETURN_TO_IDLE_BUTTON_PRESS_EVENT) {
+        LOG_INF("Return to IDLE button event detected in TEMP Measurment state.");  // logging module output
+        smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+    }
+
+    if (events & RESET_BUTTON_PRESS_EVENT) {
+        LOG_INF("Reset button event detected in TEMP Measurment state.");  // logging module output
+        smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+    }
 }
 
 static void ecg_entry(void *o)
