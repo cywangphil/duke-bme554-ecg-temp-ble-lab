@@ -377,17 +377,20 @@ static void ecg_run(void *o)
 
             // Calculate heart rate
             int heart_rate_bpm = calc_heart_rate(buff_array, ARRAY_LEN_TIMER, ARRAY_LEN_TIMER/ADC_TIMER_INTERVAL_MS);
-            heart_rate_bpm = 60; // for testing
-            // if (heart_rate_bpm > 0) {
-            //     LOG_INF("Heart Rate: %d BPM", heart_rate_bpm);
-            // } else {
-            //     LOG_WRN("Could not detect heartbeat");
-            //     heart_rate_bpm = 60; // for testing
-            // }
+            // heart_rate_bpm = 60; // for testing
+            // LOG_INF("Heart Rate: %d BPM", heart_rate_bpm); // for testing
+            if (heart_rate_bpm > 0) {
+                LOG_INF("Heart Rate: %d BPM", heart_rate_bpm);
+            } else {
+                LOG_WRN("Could not detect heartbeat");
+                heart_rate_bpm = 60; // for testing
+            }
 
             int blink_interval_ms = 60000 / heart_rate_bpm;
             ecg_blink_on_time_ms = blink_interval_ms / 4; // LED on for 25% of the interval
             ecg_blink_off_time_ms = blink_interval_ms - ecg_blink_on_time_ms;
+
+            arr_idx = 0; // reset array index for next ECG data collection
 
             gpio_pin_set_dt(&buzzer_led, 1);
             k_timer_start(&ecg_blink_on_timer, K_MSEC(ecg_blink_on_time_ms), K_NO_WAIT);
@@ -500,6 +503,7 @@ int main(void)
 void return_to_idle_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
 {
     k_event_post(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT);
+    // smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
     LOG_INF("Return to IDLE button pressed.");  // logging module output 
     // sleep_button_event = 1;  // conditional statement in main() can now do something based on the event detection
                              // we can also use actual system kernel event flags, but this is simpler (for now)
