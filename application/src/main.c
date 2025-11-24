@@ -400,7 +400,7 @@ static void ecg_run(void *o)
         }
 
         // Exit ECG mode on button press
-        uint32_t events = k_event_wait(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT, true, K_NO_WAIT);
+        uint32_t events = k_event_wait(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT, false, K_NO_WAIT);
 
         if (events & RETURN_TO_IDLE_BUTTON_PRESS_EVENT) {
             LOG_INF("Return to idle button event detected in ECG state.");  // logging module output
