@@ -299,11 +299,12 @@ static void init_run(void *o)
 
 static void idle_entry(void *o)
 {
-    k_timer_start(&one_min_timer, K_NO_WAIT, K_SECONDS(60));
+    
 }
 
 static void idle_run(void *o)
 {
+    k_timer_start(&one_min_timer, K_NO_WAIT, K_SECONDS(60));
     // stay in idle until ADC read button is pressed
     uint32_t events = k_event_wait(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | ECG_BUTTON_PRESS_EVENT, true, K_FOREVER);
  
