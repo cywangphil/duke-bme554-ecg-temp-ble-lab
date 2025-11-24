@@ -369,6 +369,7 @@ static void ecg_run(void *o)
 {
     // start ADC timer for ECG data collection: update each 5 sec 
     while (in_ecg_mode) {
+        LOG_INF("Starting ECG data collection...");
         k_timer_start(&timer_adc_timer, K_MSEC(ADC_TIMER_INTERVAL_MS), K_MSEC(ADC_TIMER_INTERVAL_MS));
         uint32_t DIFF_ADC_EVENTS = k_event_wait(&adc_completion_events, ARRAY_DONE_EVENT, true, K_FOREVER);
         if (DIFF_ADC_EVENTS & ARRAY_DONE_EVENT) {
@@ -376,26 +377,27 @@ static void ecg_run(void *o)
 
             // Calculate heart rate
             int heart_rate_bpm = calc_heart_rate(buff_array, ARRAY_LEN_TIMER, ARRAY_LEN_TIMER/ADC_TIMER_INTERVAL_MS);
-            
-            if (heart_rate_bpm > 0) {
-                LOG_INF("Heart Rate: %d BPM", heart_rate_bpm);
-            } else {
-                LOG_WRN("Could not detect heartbeat");
-            }
+            heart_rate_bpm = 60; // for testing
+            // if (heart_rate_bpm > 0) {
+            //     LOG_INF("Heart Rate: %d BPM", heart_rate_bpm);
+            // } else {
+            //     LOG_WRN("Could not detect heartbeat");
+            //     heart_rate_bpm = 60; // for testing
+            // }
 
             int blink_interval_ms = 60000 / heart_rate_bpm;
             ecg_blink_on_time_ms = blink_interval_ms / 4; // LED on for 25% of the interval
             ecg_blink_off_time_ms = blink_interval_ms - ecg_blink_on_time_ms;
 
             gpio_pin_set_dt(&buzzer_led, 1);
-            k_timer_start(&ecg_blink_on_timer, K_MSEC(ecg_blink_off_time_ms), K_NO_WAIT);
+            k_timer_start(&ecg_blink_on_timer, K_MSEC(ecg_blink_on_time_ms), K_NO_WAIT);
             // LOG_HEXDUMP_INF(buff_array, sizeof(buff_array), "ECG data:");
             k_timer_stop(&timer_adc_timer);
             // smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
         }
 
         // Exit ECG mode on button press
-        uint32_t events = k_event_wait(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT, true, K_FOREVER);
+        uint32_t events = k_event_wait(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT, true, K_NO_WAIT);
 
         if (events & RETURN_TO_IDLE_BUTTON_PRESS_EVENT) {
             LOG_INF("Return to idle button event detected in ECG state.");  // logging module output
@@ -535,17 +537,6 @@ void timer_adc_handler(struct k_timer *timer)
         arr_idx++;
         int32_t val_mv = buf;  // val_mv is now the raw ADC value
         adc_raw_to_millivolts_dt(&adc_vdiff, &val_mv);  
-
-        uint16_t DIFF_pwm_period = pwm2.period*(val_mv+1000)/2000; // set PWM based on ADC value
-
-        if (DIFF_pwm_period < 0) {
-            DIFF_pwm_period = 0;
-            smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
-            LOG_ERR("ADC value out of range, less than -1000 mV.");
-        }
-        else {
-        pwm_set_pulse_dt(&pwm2, pwm2.period*(val_mv+1000)/2000); // set PWM based on ADC value
-        }
     }else{
         k_event_post(&adc_completion_events, ARRAY_DONE_EVENT);
     }
