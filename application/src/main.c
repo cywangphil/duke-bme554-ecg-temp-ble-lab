@@ -457,9 +457,8 @@ static void error_run(void *o)
     uint32_t events = k_event_wait(&button_events, RESET_BUTTON_PRESS_EVENT , true, K_FOREVER);
  
     if (events & RESET_BUTTON_PRESS_EVENT) {
-        // LOG_INF("Reset button pressed, freq reset to 2 hz.");  // logging module output
+        LOG_INF("Reset button pressed in ERROR state.");  // logging module output
         smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
-        // k_timer_start(&blink_timer, K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now), K_MSEC(HEARTBEAT_TOGGLE_INTERVAL_MS/freq_now));
     }
 }
 
@@ -489,10 +488,6 @@ int main(void)
     smf_set_initial(SMF_CTX(&s_obj), &states[INIT]);
     while (1) {
         // run the state machine in this indefinite loop
-        
-        
-        // int64_t current_time = k_uptime_get();  // get the current time in milliseconds
-        // int64_t state_entry_time = 0;  // time at which we entered the current state
 
         int ret;
         ret = smf_run_state(SMF_CTX(&s_obj));
@@ -512,32 +507,23 @@ void return_to_idle_button_callback(const struct device *dev, struct gpio_callba
     k_event_post(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT);
     // smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
     LOG_INF("Return to IDLE button pressed.");  // logging module output 
-    // sleep_button_event = 1;  // conditional statement in main() can now do something based on the event detection
-                             // we can also use actual system kernel event flags, but this is simpler (for now)
-    // k_event_clear(&button_events, SLEEP_BUTTON_PRESS_EVENT);
 }
 
 void reset_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
 {
     k_event_post(&button_events, RESET_BUTTON_PRESS_EVENT); 
-    // reset_button_event = 1;  // conditional statement in main() can now do something based on the event detection
-                             // we can also use actual system kernel event flags, but this is simpler (for now)
 }
 
 void temp_measure_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
 {
     k_event_post(&button_events, TEMP_MEASURE_BUTTON_PRESS_EVENT);
     LOG_INF("Temp Measure button pressed.");  // logging module output 
-    // sleep_button_event = 1;  // conditional statement in main() can now do something based on the event detection
-                             // we can also use actual system kernel event flags, but this is simpler (for now)
 }
 
 void ecg_button_callback(const struct device *dev, struct gpio_callback *cb, uint32_t pins)
 {
     k_event_post(&button_events, ECG_BUTTON_PRESS_EVENT);
     LOG_INF("ECG button pressed.");  // logging module output 
-    // sleep_button_event = 1;  // conditional statement in main() can now do something based on the event detection
-                             // we can also use actual system kernel event flags, but this is simpler (for now)
 }
 
 void timer_adc_handler(struct k_timer *timer)
