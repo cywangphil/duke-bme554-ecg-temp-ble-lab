@@ -383,7 +383,7 @@ static void ecg_run(void *o)
                 LOG_INF("Heart Rate: %d BPM", heart_rate_bpm);
             } else {
                 LOG_WRN("Could not detect heartbeat");
-                heart_rate_bpm = 60; // for testing
+                // heart_rate_bpm = 60; // for testing
             }
 
             int blink_interval_ms = 60000 / heart_rate_bpm;
@@ -422,6 +422,13 @@ static void ecg_run(void *o)
                 
                 // make sure CONFIG_CBPRINTF_FP_SUPPORT=y is set in `prf.conf` for float support
                 LOG_INF("Temperature: %f", (double)temperature_degC);
+        }
+
+        if (events & ECG_BUTTON_PRESS_EVENT & in_ecg_mode) {
+            LOG_INF("ECG button event detected in ECG state.");  // logging module output
+            k_timer_stop(&timer_adc_timer);
+            in_ecg_mode = 0;
+            smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
         }
 
         if (events & RESET_BUTTON_PRESS_EVENT) {
