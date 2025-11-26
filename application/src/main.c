@@ -8,6 +8,7 @@
 #include <zephyr/smf.h> // CONFIG_SMF=y
 #include <zephyr/drivers/sensor.h>  // prf.conf -> CONFIG_SENSOR=y
 
+#include "ble-lib.h"
 #include "calc_cycles.h"
 
 LOG_MODULE_REGISTER(main, LOG_LEVEL_DBG);
@@ -46,6 +47,12 @@ static float temperature_degC;
 int in_ecg_mode = 0; // flag to indicate if in ECG mode
 int ecg_blink_on_time_ms;
 int ecg_blink_off_time_ms;
+
+// For BLE
+// int32_t temperature_degC;
+struct k_event errors;
+uint8_t heart_rate = 0;
+int32_t battery_voltage_mV = 0;
 
 // define structs based on DT aliases
 static const struct pwm_dt_spec pwm1 = PWM_DT_SPEC_GET(DT_ALIAS(pwm1)); // pointer (?)
@@ -485,6 +492,25 @@ int main(void)
     /* below are some functional examples to get you started, but this is 
        just a starting point, not a complete program! */
 
+    k_event_init(&errors);
+    // Set up BLE callbacks
+    struct bt_conn_cb bt_callbacks = {
+        .connected = on_connected,
+        .disconnected = on_disconnected,
+    };
+
+    struct bt_remote_srv_cb remote_callbacks = {
+        .notif_changed = on_notif_changed,
+        .data_rx = on_data_rx,
+    };
+
+    // Initialize Bluetooth
+    int ret = bluetooth_init(&bt_callbacks, &remote_callbacks);
+    if (ret) {
+        LOG_ERR("Bluetooth init failed (err %d)", ret);
+        return;
+    }
+    
     smf_set_initial(SMF_CTX(&s_obj), &states[INIT]);
     while (1) {
         // run the state machine in this indefinite loop
