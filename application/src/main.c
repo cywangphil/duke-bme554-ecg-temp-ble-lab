@@ -361,15 +361,15 @@ static void temp_measure_run(void *o)
         smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
 
     // // Send BLE notification for temperature
-    // if (current_conn) {
-    //     int err = bt_gatt_notify(current_conn, &remote_srv.attrs[2], 
-    //                              &temperature_degC_ble, sizeof(temperature_degC_ble));
-    //     if (err) {
-    //         LOG_ERR("Failed to send temperature notification (err %d)", err);
-    //     } else {
-    //         LOG_INF("Temperature notification sent: %d°C", temperature_degC_ble);
-    //     }
-    // }
+    if (current_conn) {
+        int err = bt_gatt_notify(current_conn, attr_temp, 
+                                &temperature_degC_ble, sizeof(temperature_degC_ble));
+        if (err) {
+            LOG_ERR("Failed to send temperature notification (err %d)", err);
+        } else {
+            LOG_INF("Temperature notification sent: %d°C", temperature_degC_ble);
+        }
+    }
 
     uint32_t events = k_event_wait(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | ECG_BUTTON_PRESS_EVENT, true, K_NO_WAIT);
  
@@ -491,20 +491,20 @@ static void error_entry(void *o)
     k_thread_suspend(heartbeat_thread_id);
     LOG_ERR("Entering error state!");  // logging module output
 
-    // // Set an error code (you can define different error codes)
-    // k_event_post(&errors, BIT(0)); // Generic error flag
+    // Set an error code (you can define different error codes)
+    k_event_post(&errors, BIT(0)); // Generic error flag
     
-    // // Send BLE notification for error
-    // if (current_conn) {
-    //     uint32_t error_code = errors.events;
-    //     int err = bt_gatt_notify(current_conn, &remote_srv.attrs[5], 
-    //                              &error_code, sizeof(error_code));
-    //     if (err) {
-    //         LOG_ERR("Failed to send error notification (err %d)", err);
-    //     } else {
-    //         LOG_INF("Error notification sent: 0x%08x", error_code);
-    //     }
-    // }
+    // Send BLE notification for error
+    if (current_conn) {
+        uint32_t error_code = errors.events;
+        int err = bt_gatt_notify(current_conn, attr_error, 
+                                &error_code, sizeof(error_code));
+        if (err) {
+            LOG_ERR("Failed to send error notification (err %d)", err);
+        } else {
+            LOG_INF("Error notification sent: 0x%08x", error_code);
+        }
+    }
 
     gpio_pin_set_dt(&ivpump_led, 1);  // turn on ivpump LED
     gpio_pin_set_dt(&buzzer_led, 1);  // turn on buz

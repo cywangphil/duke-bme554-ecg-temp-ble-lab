@@ -107,6 +107,8 @@ void on_notif_changed(enum bt_data_notifications_enabled status) {
 }
 
 const struct bt_gatt_attr *attr = &remote_srv.attrs[2];
+const struct bt_gatt_attr *attr_temp = &remote_srv.attrs[2];  // Temperature data
+const struct bt_gatt_attr *attr_error = &remote_srv.attrs[5]; // Error
 
 void ccc_cfg_changed_cb(const struct bt_gatt_attr *attr, uint16_t value) {
     bool notif_enabled = (value == BT_GATT_CCC_NOTIFY);

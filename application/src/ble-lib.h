@@ -43,6 +43,8 @@ void on_data_rx(struct bt_conn *conn, const uint8_t *const data, uint16_t len);
 void on_notif_changed(enum bt_data_notifications_enabled status);
 
 extern const struct bt_gatt_attr *attr;
+extern const struct bt_gatt_attr *attr_temp;
+extern const struct bt_gatt_attr *attr_error;
 extern struct bt_conn *current_conn;
 extern struct bt_conn_cb bluetooth_callbacks;
 extern struct bt_remote_srv_cb remote_service_callbacks;
