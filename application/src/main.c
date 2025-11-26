@@ -42,14 +42,14 @@ struct adc_sequence diff_sequence = {
 // Temp Sensor parameters
 int read_temperature_sensor(const struct device *temp_sensor, float *temperature_degC);
 const struct device *const temp_sensor = DEVICE_DT_GET_ONE(jedec_jc_42_4_temp);
-int32_t temperature_degC;
+float temperature_degC;
 
 int in_ecg_mode = 0; // flag to indicate if in ECG mode
 int ecg_blink_on_time_ms;
 int ecg_blink_off_time_ms;
 
 // For BLE
-// int32_t temperature_degC;
+int32_t temperature_degC_ble = 0;
 struct k_event errors;
 uint8_t heart_rate_bpm = 0;
 int32_t battery_voltage_mV = 0;
@@ -301,12 +301,20 @@ static void init_run(void *o)
     //     LOG_INF("Temperature sensor %s is ready", temp_sensor->name);
     // }
 
+    err = bluetooth_init(&bluetooth_callbacks, &remote_service_callbacks);
+    if (err) {
+        LOG_ERR("Bluetooth initialization failed (err %d)", err);
+        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+        return;
+    }
+    LOG_INF("Bluetooth initialized successfully");
+
     smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);              
 }
 
 static void idle_entry(void *o)
 {
-    
+
 }
 
 static void idle_run(void *o)
@@ -347,12 +355,12 @@ static void temp_measure_run(void *o)
             smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
             return ret;
         }
-        
+        temperature_degC_ble = (int32_t)temperature_degC;
         // make sure CONFIG_CBPRINTF_FP_SUPPORT=y is set in `prf.conf` for float support
         LOG_INF("Temperature: %f", (double)temperature_degC);
         smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
 
-    uint32_t events = k_event_wait(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | ECG_BUTTON_PRESS_EVENT, true, K_FOREVER);
+    uint32_t events = k_event_wait(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | ECG_BUTTON_PRESS_EVENT, true, K_NO_WAIT);
  
     if (events & RETURN_TO_IDLE_BUTTON_PRESS_EVENT) {
         LOG_INF("Return to IDLE button event detected in TEMP Measurment state.");  // logging module output
@@ -362,6 +370,8 @@ static void temp_measure_run(void *o)
     if (events & RESET_BUTTON_PRESS_EVENT) {
         LOG_INF("Reset button event detected in TEMP Measurment state.");  // logging module output
         temperature_degC = 0;
+        temperature_degC_ble = 0;
+        heart_rate_bpm = 0;
         smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
     }
 }
@@ -371,6 +381,7 @@ static void ecg_entry(void *o)
     in_ecg_mode = 1;
     (void)adc_sequence_init_dt(&adc_vdiff, &diff_sequence);
     arr_idx = 0;
+    k_event_clear(&button_events, ECG_BUTTON_PRESS_EVENT);
 }
 
 static void ecg_run(void *o)
@@ -391,7 +402,7 @@ static void ecg_run(void *o)
                 LOG_INF("Heart Rate: %d BPM", heart_rate_bpm);
             } else {
                 LOG_WRN("Could not detect heartbeat");
-                // heart_rate_bpm = 60; // for testing
+                heart_rate_bpm = 60; // for testing
             }
 
             int blink_interval_ms = 60000 / heart_rate_bpm;
@@ -408,16 +419,17 @@ static void ecg_run(void *o)
         }
 
         // Exit ECG mode on button press
-        uint32_t events = k_event_wait(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT, false, K_NO_WAIT);
+        uint32_t events = k_event_wait(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | ECG_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT, false, K_NO_WAIT);
 
         if (events & RETURN_TO_IDLE_BUTTON_PRESS_EVENT) {
             LOG_INF("Return to idle button event detected in ECG state.");  // logging module output
             k_timer_stop(&timer_adc_timer);
             in_ecg_mode = 0;
             smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+            k_event_clear(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT);
         }
 
-        if (events & TEMP_MEASURE_BUTTON_PRESS_EVENT & in_ecg_mode) {
+        if (events & TEMP_MEASURE_BUTTON_PRESS_EVENT) {
             LOG_INF("Temp measure button event detected in ECG state.");  // logging module output
             int ret;
             // read temperature sensor
@@ -427,12 +439,14 @@ static void ecg_run(void *o)
                     smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
                     return ret;
                 }
-                
-                // make sure CONFIG_CBPRINTF_FP_SUPPORT=y is set in `prf.conf` for float support
-                LOG_INF("Temperature: %f", (double)temperature_degC);
+            temperature_degC_ble = (int32_t)temperature_degC;
+            k_event_clear(&button_events, TEMP_MEASURE_BUTTON_PRESS_EVENT);
+            // make sure CONFIG_CBPRINTF_FP_SUPPORT=y is set in `prf.conf` for float support
+            LOG_INF("Temperature: %f", (double)temperature_degC);
+            // smf_set_state(SMF_CTX(&s_obj), &states[ECG]);
         }
 
-        if (events & ECG_BUTTON_PRESS_EVENT & in_ecg_mode) {
+        if (events & ECG_BUTTON_PRESS_EVENT) {
             LOG_INF("ECG button event detected in ECG state.");  // logging module output
             k_timer_stop(&timer_adc_timer);
             in_ecg_mode = 0;
@@ -443,6 +457,9 @@ static void ecg_run(void *o)
             LOG_INF("Reset button event detected in ECG state.");  // logging module output
             k_timer_stop(&timer_adc_timer);
             in_ecg_mode = 0;
+            temperature_degC = 0;
+            temperature_degC_ble = 0;
+            heart_rate_bpm = 0;
             smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
         }
     }
@@ -466,6 +483,9 @@ static void error_run(void *o)
  
     if (events & RESET_BUTTON_PRESS_EVENT) {
         LOG_INF("Reset button pressed in ERROR state.");  // logging module output
+        temperature_degC = 0;
+        temperature_degC_ble = 0;
+        heart_rate_bpm = 0;
         smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
     }
 }

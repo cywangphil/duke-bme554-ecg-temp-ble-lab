@@ -11,7 +11,7 @@ static K_SEM_DEFINE(bt_init_ok, 1, 1);
 #define NOMINAL_BATTERY_VOLT_MV 3700  // this might make more sense to have in main.c
 
 // extern means this is defined elsewhere (in this case, main.c)
-extern int32_t temperature_degC;  // temperature data characteristic will read from this variable
+extern int32_t temperature_degC_ble;  // temperature data characteristic will read from this variable
 extern struct k_event errors; // errors characteristic will read from this variable
 
 enum bt_data_notifications_enabled notifications_enabled;
@@ -119,7 +119,7 @@ void ccc_cfg_changed_cb(const struct bt_gatt_attr *attr, uint16_t value) {
 
 /* These callbacks are used when a read request is made to the remote service */
 ssize_t read_temperature_data_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr, void *buf, uint16_t len, uint16_t offset) {
-    return bt_gatt_attr_read(conn, attr, buf, len, offset, &temperature_degC, sizeof(temperature_degC));
+    return bt_gatt_attr_read(conn, attr, buf, len, offset, &temperature_degC_ble, sizeof(temperature_degC_ble));
 }
 
 ssize_t read_error_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr, void *buf, uint16_t len, uint16_t offset) {
