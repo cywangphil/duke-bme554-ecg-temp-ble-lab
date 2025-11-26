@@ -42,7 +42,7 @@ struct adc_sequence diff_sequence = {
 // Temp Sensor parameters
 int read_temperature_sensor(const struct device *temp_sensor, float *temperature_degC);
 const struct device *const temp_sensor = DEVICE_DT_GET_ONE(jedec_jc_42_4_temp);
-static float temperature_degC;
+int32_t temperature_degC;
 
 int in_ecg_mode = 0; // flag to indicate if in ECG mode
 int ecg_blink_on_time_ms;
