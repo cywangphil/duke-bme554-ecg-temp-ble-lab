@@ -610,6 +610,10 @@ void one_min_timer_handler(struct k_timer *one_min_timer)
         LOG_INF("ADC Value (mV): %d", val_mv);
     }
 
+    // Update battery level via BLE
+    battery_voltage_mV = val_mv;
+    bluetooth_set_battery_level(battery_voltage_mV);
+
     if (val_mv < 0) val_mv = 0;
     if (val_mv > 3000) val_mv = 3000;
     uint32_t pulse_ns = ((uint64_t)val_mv * pwm1.period) / 3000;
