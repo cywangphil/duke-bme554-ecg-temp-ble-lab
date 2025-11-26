@@ -289,17 +289,16 @@ static void init_run(void *o)
 
     gpio_init_callback(&ecg_button_cb, ecg_button_callback, BIT(ecg_button.pin)); // associate callback with GPIO pin
     gpio_add_callback_dt(&ecg_button, &ecg_button_cb);
-    // state = BLINK_ENTRY;  // transition to the next state
 
-        // check that the temperature sensor is ready
-    // if (!device_is_ready(temp_sensor)) {
-    //     LOG_ERR("Temperature sensor %s is not ready", temp_sensor->name);
-    //     smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
-    //     return; // -1;
-    // }
-    // else {
-    //     LOG_INF("Temperature sensor %s is ready", temp_sensor->name);
-    // }
+    // check that the temperature sensor is ready
+    if (!device_is_ready(temp_sensor)) {
+        LOG_ERR("Temperature sensor %s is not ready", temp_sensor->name);
+        smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
+        return; // -1;
+    }
+    else {
+        LOG_INF("Temperature sensor %s is ready", temp_sensor->name);
+    }
 
     err = bluetooth_init(&bluetooth_callbacks, &remote_service_callbacks);
     if (err) {
@@ -355,6 +354,7 @@ static void temp_measure_run(void *o)
             smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
             return ret;
         }
+        temperature_degC = temperature_degC + 0.5; // rounding up
         temperature_degC_ble = (int32_t)temperature_degC;
         // make sure CONFIG_CBPRINTF_FP_SUPPORT=y is set in `prf.conf` for float support
         LOG_INF("Temperature: %f", (double)temperature_degC);
@@ -413,7 +413,7 @@ static void ecg_run(void *o)
                 LOG_INF("Heart Rate: %d BPM", heart_rate_bpm);
             } else {
                 LOG_WRN("Could not detect heartbeat");
-                heart_rate_bpm = 60; // for testing
+                // heart_rate_bpm = 60; // for testing
             }
 
             if (current_conn) {
@@ -459,11 +459,22 @@ static void ecg_run(void *o)
                     smf_set_state(SMF_CTX(&s_obj), &states[ERROR]);
                     return ret;
                 }
+            temperature_degC = temperature_degC + 0.5; // rounding up
             temperature_degC_ble = (int32_t)temperature_degC;
             k_event_clear(&button_events, TEMP_MEASURE_BUTTON_PRESS_EVENT);
             // make sure CONFIG_CBPRINTF_FP_SUPPORT=y is set in `prf.conf` for float support
             LOG_INF("Temperature: %f", (double)temperature_degC);
             // smf_set_state(SMF_CTX(&s_obj), &states[ECG]);
+            // // Send BLE notification for temperature
+            if (current_conn) {
+                int err = bt_gatt_notify(current_conn, attr_temp, 
+                                        &temperature_degC_ble, sizeof(temperature_degC_ble));
+                if (err) {
+                    LOG_ERR("Failed to send temperature notification (err %d)", err);
+                } else {
+                    LOG_INF("Temperature notification sent: %d°C", temperature_degC_ble);
+                }
+            }
         }
 
         if (events & ECG_BUTTON_PRESS_EVENT) {
