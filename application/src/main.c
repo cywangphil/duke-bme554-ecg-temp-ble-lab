@@ -360,6 +360,17 @@ static void temp_measure_run(void *o)
         LOG_INF("Temperature: %f", (double)temperature_degC);
         smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
 
+    // // Send BLE notification for temperature
+    // if (current_conn) {
+    //     int err = bt_gatt_notify(current_conn, &remote_srv.attrs[2], 
+    //                              &temperature_degC_ble, sizeof(temperature_degC_ble));
+    //     if (err) {
+    //         LOG_ERR("Failed to send temperature notification (err %d)", err);
+    //     } else {
+    //         LOG_INF("Temperature notification sent: %d°C", temperature_degC_ble);
+    //     }
+    // }
+
     uint32_t events = k_event_wait(&button_events, RETURN_TO_IDLE_BUTTON_PRESS_EVENT | RESET_BUTTON_PRESS_EVENT | TEMP_MEASURE_BUTTON_PRESS_EVENT | ECG_BUTTON_PRESS_EVENT, true, K_NO_WAIT);
  
     if (events & RETURN_TO_IDLE_BUTTON_PRESS_EVENT) {
@@ -403,6 +414,15 @@ static void ecg_run(void *o)
             } else {
                 LOG_WRN("Could not detect heartbeat");
                 heart_rate_bpm = 60; // for testing
+            }
+
+            if (current_conn) {
+                int err = bt_hrs_notify(heart_rate_bpm);
+                if (err) {
+                    LOG_ERR("Failed to send heart rate notification (err %d)", err);
+                } else {
+                    LOG_INF("Heart rate notification sent: %d BPM", heart_rate_bpm);
+                }
             }
 
             int blink_interval_ms = 60000 / heart_rate_bpm;
