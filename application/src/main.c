@@ -490,6 +490,22 @@ static void error_entry(void *o)
     pwm_set_pulse_dt(&pwm1, 0U);
     k_thread_suspend(heartbeat_thread_id);
     LOG_ERR("Entering error state!");  // logging module output
+
+    // // Set an error code (you can define different error codes)
+    // k_event_post(&errors, BIT(0)); // Generic error flag
+    
+    // // Send BLE notification for error
+    // if (current_conn) {
+    //     uint32_t error_code = errors.events;
+    //     int err = bt_gatt_notify(current_conn, &remote_srv.attrs[5], 
+    //                              &error_code, sizeof(error_code));
+    //     if (err) {
+    //         LOG_ERR("Failed to send error notification (err %d)", err);
+    //     } else {
+    //         LOG_INF("Error notification sent: 0x%08x", error_code);
+    //     }
+    // }
+
     gpio_pin_set_dt(&ivpump_led, 1);  // turn on ivpump LED
     gpio_pin_set_dt(&buzzer_led, 1);  // turn on buz
     gpio_pin_set_dt(&error_led, 1);  // turn on error LED
