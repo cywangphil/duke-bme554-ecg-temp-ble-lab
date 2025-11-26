@@ -336,6 +336,14 @@ static void idle_run(void *o)
         LOG_INF("ECG button event detected in IDLE state.");  // logging module output
         smf_set_state(SMF_CTX(&s_obj), &states[ECG]);
     }
+
+    if (events & RESET_BUTTON_PRESS_EVENT) {
+        LOG_INF("Reset button event detected in IDLE state.");  // logging module output
+        temperature_degC = 0;
+        temperature_degC_ble = 0;
+        heart_rate_bpm = 0;
+        smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
+    }
 }
 
 static void idle_exit(void *o)
