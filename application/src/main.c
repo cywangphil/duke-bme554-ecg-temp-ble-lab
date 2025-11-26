@@ -51,7 +51,7 @@ int ecg_blink_off_time_ms;
 // For BLE
 // int32_t temperature_degC;
 struct k_event errors;
-uint8_t heart_rate = 0;
+uint8_t heart_rate_bpm = 0;
 int32_t battery_voltage_mV = 0;
 
 // define structs based on DT aliases
@@ -361,6 +361,7 @@ static void temp_measure_run(void *o)
 
     if (events & RESET_BUTTON_PRESS_EVENT) {
         LOG_INF("Reset button event detected in TEMP Measurment state.");  // logging module output
+        temperature_degC = 0;
         smf_set_state(SMF_CTX(&s_obj), &states[IDLE]);
     }
 }
@@ -383,7 +384,7 @@ static void ecg_run(void *o)
             LOG_INF("ECG data collection complete.");
 
             // Calculate heart rate
-            int heart_rate_bpm = calc_heart_rate(buff_array, ARRAY_LEN_TIMER, ARRAY_LEN_TIMER/ADC_TIMER_INTERVAL_MS);
+            heart_rate_bpm = calc_heart_rate(buff_array, ARRAY_LEN_TIMER, ARRAY_LEN_TIMER/ADC_TIMER_INTERVAL_MS);
             // heart_rate_bpm = 60; // for testing
             // LOG_INF("Heart Rate: %d BPM", heart_rate_bpm); // for testing
             if (heart_rate_bpm > 0) {
@@ -491,26 +492,6 @@ int main(void)
 {
     /* below are some functional examples to get you started, but this is 
        just a starting point, not a complete program! */
-
-    k_event_init(&errors);
-    // Set up BLE callbacks
-    struct bt_conn_cb bt_callbacks = {
-        .connected = on_connected,
-        .disconnected = on_disconnected,
-    };
-
-    struct bt_remote_srv_cb remote_callbacks = {
-        .notif_changed = on_notif_changed,
-        .data_rx = on_data_rx,
-    };
-
-    // Initialize Bluetooth
-    int ret = bluetooth_init(&bt_callbacks, &remote_callbacks);
-    if (ret) {
-        LOG_ERR("Bluetooth init failed (err %d)", ret);
-        return;
-    }
-    
     smf_set_initial(SMF_CTX(&s_obj), &states[INIT]);
     while (1) {
         // run the state machine in this indefinite loop
