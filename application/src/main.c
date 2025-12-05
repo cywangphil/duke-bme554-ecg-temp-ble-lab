@@ -375,7 +375,7 @@ static void temp_measure_run(void *o)
         if (err) {
             LOG_ERR("Failed to send temperature notification (err %d)", err);
         } else {
-            LOG_INF("Temperature notification sent: %d°C", temperature_degC_ble);
+            LOG_INF("Temperature notification sent: %d °C", temperature_degC_ble);
         }
     }
 

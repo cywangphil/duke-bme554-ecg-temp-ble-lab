@@ -3,81 +3,61 @@
 [*] --> INIT
 
 state INIT {
-    INIT_run : Check PWM and ADC devices ready.
-    INIT_run : adc_channel_setup_dt(vadc, vdiff).
-    INIT_run : Configure GPIOs (buttons, LEDs).
+    INIT_run : Check PWM (pwm1, pwm2) ready.
+    INIT_run : Check ADC (vadc, vdiff) ready; adc_channel_setup_dt().
+    INIT_run : Configure GPIOs (4 buttons, LEDs).
     INIT_run : Attach callbacks:
-    INIT_run :  - ADC_measure_button_cb
-    INIT_run :  - diff_ADC_button_cb
+    INIT_run :  - return_to_idle_button_cb
+    INIT_run :  - temp_measure_button_cb
+    INIT_run :  - ecg_button_cb
     INIT_run :  - reset_button_cb
+    INIT_run : Check temp sensor ready.
+    INIT_run : bluetooth_init(...).
+    INIT_run : On any failure -> ERROR
 }
 INIT --> IDLE : Successful init
 INIT --> ERROR : Any error
 
 state IDLE {
-    IDLE_run : Wait for ADC_MEASURE_BUTTON_PRESS_EVENT or DIFF_ADC_BUTTON_PRESS_EVENT
+    IDLE_run : Start one_min_timer (update battery level and the brightness of LED 1 every 60s).
+    IDLE_run : Wait for button events:
+    IDLE_run :  - TEMP_MEASURE_BUTTON_PRESS_EVENT
+    IDLE_run :  - ECG_BUTTON_PRESS_EVENT
+    IDLE_run :  - RESET_BUTTON_PRESS_EVENT
+    IDLE_exit : Stop one_min_timer; ivpump_led = OFF
 }
-IDLE --> ADC : ADC measure button pressed
-IDLE --> PWMSIN : Diff ADC button pressed
-IDLE --> PWMSS : (only for v3.0.0)
+IDLE --> TEMPMEASURE : Temp measure button pressed
+IDLE --> ECG : ECG button pressed
+IDLE --> IDLE : Reset pressed (clear vars, stay IDLE)
 
-state ADC {
-    ADC_entry : ivpump_led = OFF
-    ADC_entry : Temporarily disable ADC_measure_button callback
-
-    ADC_run : adc_read(vadc) -> raw buf
-    ADC_run : Convert to mV (adc_raw_to_millivolts_dt)
-    ADC_run : Map 0–3000 mV → 1–5 Hz
-    ADC_run : Compute interval_ms = 1000/f
-    ADC_run : Set ON=10%  OFF=90% of interval
-    ADC_run : Start timers:
-    ADC_run :  - single_sample_ninety_timer (OFF phase first)
-    ADC_run :  - five_S_timer (overall 5 s window)
-    ADC_run : Immediately transition back to IDLE
-
-    ADC_exit : Re-enable ADC_measure_button callback
+state TEMPMEASURE {
+    TEMPMEASURE_run : Read temp sensor.
+    TEMPMEASURE_run : Round & store; send BLE notify.
+    TEMPMEASURE_run : Return to IDLE.
 }
-ADC --> IDLE : After 5S timer expires
+TEMPMEASURE --> IDLE : After measurement (or Return/Reset)
 
-IDLE --> DIFF_ADC : Diff ADC measure button pressed
-
-state DIFF_ADC {
-    DIFF_ADC_entry : ivpump_led = OFF
-    DIFF_ADC_entry : Temporarily disable DIFF_ADC_measure_button callback
-    DIFF_ADC_entry : Temporarily disable ADC_measure_button callback
-
-    DIFF_ADC_run : adc_read() -> raw diff buf
-    DIFF_ADC_run : Calculate Cycles & Freq
-    DIFF_ADC_run : Hex Dump
-    DIFF_ADC_run : Immediately transition back to IDLE
-
-    DIFF_ADC_exit : Re-enable DIFF_ADC_measure_button callback
-    DIFF_ADC_exit : Re-enable ADC_measure_button callback
-
+state ECG {
+    ECG_entry : in_ecg_mode = 1; setup vdiff sequence; clear ECG event.
+    ECG_run : Loop:
+    ECG_run :  - Start timer_adc_timer (every 5 ms).
+    ECG_run :  - Wait ARRAY_DONE_EVENT.
+    ECG_run :  - Compute heart_rate_bpm; BLE HRS notify.
+    ECG_run :  - Set LED 2 blink (on/off timers).
+    ECG_run :  - Stop timer_adc_timer; reset buffer index.
+    ECG_run : Exit on:
+    ECG_run :  - RETURN_TO_IDLE_BUTTON_PRESS_EVENT (just return to idle)
+    ECG_run :  - ECG_BUTTON_PRESS_EVENT (stop Live ECG)
+    ECG_run :  - RESET_BUTTON_PRESS_EVENT (also clear vars)
 }
-DIFF_ADC --> IDLE : After measurement complete
-
-state PWMSIN {
-    PWMSIN_entry : Disable ADC + DiffADC button callbacks
-    PWMSIN_entry : Initialize diff_sequence + start timer_adc_timer (5 ms)
-    PWMSIN_run : Wait for ARRAY_DONE_EVENT
-    PWMSIN_run : Log collected buffer + stop timer_adc_timer
-    PWMSIN_exit : Turn off pwm2, re-enable callbacks
-}
-PWMSIN --> IDLE : After ARRAY_DONE_EVENT
-
-state PWMSS {
-    PWMSS_entry : ivpump_led = ON (reference brightness)
-    PWMSS_run : adc_read(vadc) --> val_mv
-    PWMSS_run : Set pwm1 pulse = val_mv/3000 * period
-    PWMSS_run : Return to IDLE
-}
-PWMSS --> IDLE : After PWM update complete
+ECG --> IDLE : Return/ECG/Reset pressed
 
 state ERROR {
-    ERROR_entry : error_led = ON, ivpump/buzzer = OFF
-    ERROR_run   : Wait for RESET_BUTTON_PRESS_EVENT
-    ERROR_exit  : error_led = OFF
+    ERROR_entry : pwm1 OFF; suspend heartbeat thread.
+    ERROR_entry : Set error flag; BLE error notify.
+    ERROR_entry : Turn ON all LEDs.
+    ERROR_run   : Start error_blink_timer (250 ms); wait Reset.
+    ERROR_exit  : Stop error_blink; turn LEDs OFF; resume heartbeat.
 }
 ERROR --> IDLE : Reset button pressed
 
